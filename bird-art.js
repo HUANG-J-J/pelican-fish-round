@@ -3,14 +3,16 @@ const T=THREE, V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),mix=(a,b,t)=>a+(b-a)*t;
 const TAU=Math.PI*2, PI=Math.PI, matCache=new Map(),geoCache=new Map();
 const G=(key,fn)=>{if(!geoCache.has(key))geoCache.set(key,fn());return geoCache.get(key)};
+// Characters are small on screen: ~60% of the authored segments keeps the silhouette and cuts triangles by ~60%.
+const seg=(n,min=6)=>Math.max(min,Math.round(n*.6));
 function material(color){if(!matCache.has(color))matCache.set(color,new T.MeshLambertMaterial({color,flatShading:true}));return matCache.get(color)}
 function group(parent){const g=new T.Group();if(parent)parent.add(g);return g}
 function mesh(parent,geo,color,x=0,y=0,z=0){const m=new T.Mesh(geo,typeof color==='object'?color:material(color));m.position.set(x,y,z);parent.add(m);return m}
 function box(p,x,y,z,w,h,d,c){const m=mesh(p,G('box',()=>new T.BoxGeometry()),c,x,y,z);m.scale.set(w,h,d);return m}
-function egg(p,x,y,z,w,h,d,c,n=12){const m=mesh(p,G('egg'+n,()=>new T.SphereGeometry(1,n,Math.max(5,n/2))),c,x,y,z);m.scale.set(w,h,d);return m}
-function cyl(p,x,y,z,rt,rb,h,c,n=12){return mesh(p,G([rt,rb,h,n].join('/'),()=>new T.CylinderGeometry(rt,rb,h,n)),c,x,y,z)}
+function egg(p,x,y,z,w,h,d,c,n=12){n=seg(n);const m=mesh(p,G('egg'+n,()=>new T.SphereGeometry(1,n,Math.max(5,n/2))),c,x,y,z);m.scale.set(w,h,d);return m}
+function cyl(p,x,y,z,rt,rb,h,c,n=12){n=seg(n);return mesh(p,G([rt,rb,h,n].join('/'),()=>new T.CylinderGeometry(rt,rb,h,n)),c,x,y,z)}
 function rod(p,a,b,r,c,r2=r,n=8){const A=V(...a),B=V(...b),delta=B.clone().sub(A);const m=cyl(p,0,0,0,r2,r,delta.length(),c,n);m.position.copy(A).lerp(B,.5);m.quaternion.setFromUnitVectors(V(0,1,0),delta.normalize());return m}
-function ring(p,x,y,z,r,tube,c,seg=28,arc=TAU){return mesh(p,G(['ring',r,tube,seg,arc].join('/'),()=>new T.TorusGeometry(r,tube,6,seg,arc)),c,x,y,z)}
+function ring(p,x,y,z,r,tube,c,n=28,arc=TAU){n=seg(n,10);return mesh(p,G(['ring',r,tube,n,arc].join('/'),()=>new T.TorusGeometry(r,tube,5,n,arc)),c,x,y,z)}
 function prism(p,outline,depth,color){const s=new T.Shape();outline.forEach(([x,y],i)=>i?s.lineTo(x,y):s.moveTo(x,y));s.closePath();const m=mesh(p,new T.ExtrudeGeometry(s,{depth,bevelEnabled:false}),color);m.position.z=-depth/2;return m}
 const bakedMaterial=new T.MeshLambertMaterial({vertexColors:true,flatShading:true});
 const riderFinish=new T.MeshLambertMaterial({vertexColors:true});
@@ -99,7 +101,7 @@ function pelicanBill(p){
 }
 function featherShape(p,x,y,z,w,h,length,color){
   const geo=G('taperedFeather',()=>{
-    const shape=new T.SphereGeometry(1,16,10),pos=shape.attributes.position;
+    const shape=new T.SphereGeometry(1,10,7),pos=shape.attributes.position;
     for(let i=0;i<pos.count;i++){
       const z=pos.getZ(i),taper=1-z*.39;
       pos.setXYZ(i,pos.getX(i)*taper,pos.getY(i)*taper,z);
@@ -181,7 +183,7 @@ function makeRider(){
  neck.position.set(0,.34,-.34);
  solid(neck,p=>{
    egg(p,0,.38*bird.neck,-.04,.225,.51*bird.neck,.235,bird.head,24).rotation.x=-.14;
-   egg(p,0,.12,.02,.267,.15,.27,bird.scarf);
+   egg(p,0,.12,.02,.267,.15,.27,bird.scarf,24);
    const scarf=egg(p,.22,.065,.25,.085,.09,.30,bird.scarf);scarf.rotation.x=.30;
    for(const s of [-1,1]){const flap=egg(p,s*.15,.05,.30+s*.06,.095,.052,.34,bird.scarf);flap.rotation.y=s*.29;flap.rotation.x=.20}
  });
@@ -195,7 +197,7 @@ function makeRider(){
      egg(p,s*.4,.051,-.195,.015,.041,.035,0x15272b,16);
      egg(p,s*.412,.07,-.208,.012,.014,.013,0xfffcf1,12);
    }
-   const cap=mesh(p,G('helmet',()=>new T.SphereGeometry(1,32,14,0,TAU,0,1.51)),bird.cap,0,.07,.02);cap.scale.set(.38,.312,.411);
+   const cap=mesh(p,G('helmet',()=>new T.SphereGeometry(1,20,9,0,TAU,0,1.51)),bird.cap,0,.07,.02);cap.scale.set(.38,.312,.411);
    egg(p,0,.133,-.264,.331,.044,.199,bird.brim,24);
    for(const x of [-.17,-.09,.09,.17]){let y=.376-Math.abs(x)*.30;egg(p,x,y,.018,.021,.012,.125,bird.brim,16)}
    for(let i=0;i<8;i++){const a=-1.13+i*.30,b=a+.30;rod(p,[0,.071+.329*Math.cos(a),.02+.415*Math.sin(a)],[0,.071+.329*Math.cos(b),.02+.415*Math.sin(b)],.022,bird.trim,undefined,6)}
