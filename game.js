@@ -1,0 +1,859 @@
+const byId=id=>document.getElementById(id);
+const canvas=byId('world');
+const music=byId('music');
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+const DISMISSAL_SECONDS=1.8;
+const RUN_SPEED=8.75;
+const MIN_SPEED=3.15;
+const MAX_SPEED=13.4;
+const ROAD_LIMIT=3.18;
+const MAX_STOCK=15;
+const MISS_LIMIT=3;
+const RIDE_NOTES={
+  slow:{after:7,text:'准时宝快超时了'},
+  fast:{after:8,text:'你就是车神！'}
+};
+const RIDE_NOTE_DURATION=3;
+const THROW_HEIGHT=1.38;
+const THROW_UP=3.05;
+const THROW_ACROSS=11.75;
+const THROW_GRAVITY=11.8;
+const CATCH_X=4.72;
+const CATCH_HALF_LENGTH=1.72;
+const DIRECT_HALF_LENGTH=.68;
+const MISS_GRACE=2.3;
+const SIDEWALK_Y=.214;
+const FALL_TIME=(THROW_UP+Math.sqrt(THROW_UP**2+2*THROW_GRAVITY*(THROW_HEIGHT-SIDEWALK_Y)))/THROW_GRAVITY;
+const CATCH_TIME=.82;
+const SUPPLY_FISH=5;
+const coarsePointer=matchMedia('(pointer: coarse)');
+const mobileRendering=coarsePointer.matches;
+const MOBILE_PIXEL_RATIOS=[1.5,1.30,1.13,1];
+const DELIVERY_ROUTE=[
+  [16,'cat'],[28,'penguin'],[49,'otter'],[68,'seal'],[91,'fox'],[111,'raccoon'],
+  [134,'cat'],[155,'penguin'],[176,'otter'],[197,'fox'],[218,'seal']
+];
+const SUPPLIES=[9,99,181];
+const SUPPLY_X=HAZARD_LANES[2];
+
+function getSetting(name,fallback){try{return localStorage.getItem(`fish-round-${name}`)??fallback}catch{return fallback}}
+function setSetting(name,value){try{localStorage.setItem(`fish-round-${name}`,String(value))}catch{}}
+
+const game={
+  mode:'menu', time:0, distance:0, x:0, targetX:0, speed:RUN_SPEED, throttle:RUN_SPEED, steer:0, brake:0, phase:0,
+  stage:0, courseOffset:0, nextStage:null, missedOrders:[], rideBand:'', rideBandTime:0, dismissal:null,
+  fish:8, delivered:0, score:0, health:3, best:Math.max(0,Number(getSetting('arcade-best','0'))||0),
+  cooldown:0, hurt:0, supplyPose:0, throwPose:0, shots:[], sparks:[]
+};
+let renderer,scene,camera,rider,street,sun,fishPrototype,badges,supplyGain;
+let recipients=[],obstacles=[],detours=[],supplies=[];
+const heldKeys=new Set();
+const heldDrive=new Map();
+const driveButtons=[...document.querySelectorAll('[data-drive]')];
+let supplyGainMaterials;
+let throwMarks;
+let previousFrame=0,ready=false,sound=getSetting('sound','on')==='on',audioContext=null,swipe=null,lastHud='';
+let renderTier=1,renderSamples=0,renderElapsed=0,fastWindows=0,riderShadow;
+
+function resize(){
+  const width=canvas.clientWidth,height=canvas.clientHeight;
+  const budget=Math.max(1,Math.sqrt(735000/(Math.max(1,width)*Math.max(1,height))));
+  const ratio=mobileRendering?Math.min(MOBILE_PIXEL_RATIOS[renderTier],budget):1.5;
+  renderer.setDrawingBufferSize(width,height,Math.min(devicePixelRatio||1,ratio));
+  camera.aspect=width/height;
+  camera.updateProjectionMatrix();
+}
+
+function sampleRenderInterval(elapsed){
+  if(!Number.isFinite(elapsed)||elapsed<=0)return;
+  renderSamples++;
+  renderElapsed+=Math.min(elapsed,.2);
+  if(renderSamples<55)return;
+  const average=renderElapsed/renderSamples;
+  renderSamples=0;renderElapsed=0;
+  const previous=renderTier;
+  fastWindows=average<.018?fastWindows+1:0;
+  if(average>.026)renderTier=Math.min(renderTier+1,MOBILE_PIXEL_RATIOS.length-1);
+  else if(fastWindows>=3){renderTier=Math.max(0,renderTier-1);fastWindows=0}
+  if(renderTier!==previous)resize();
+}
+
+function contactShadowMaterial(){
+  const textureCanvas=document.createElement('canvas');
+  textureCanvas.width=textureCanvas.height=64;
+  const ctx=textureCanvas.getContext('2d');
+  const gradient=ctx.createRadialGradient(32,32,4,32,32,31);
+  gradient.addColorStop(0,'rgba(27,53,54,.36)');
+  gradient.addColorStop(.56,'rgba(27,53,54,.23)');
+  gradient.addColorStop(1,'rgba(27,53,54,0)');
+  ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);
+  const texture=new T.CanvasTexture(textureCanvas);texture.colorSpace=T.SRGBColorSpace;
+  return new T.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
+}
+
+function contactShadow(material,width,length){
+  const shadow=new T.Mesh(G('contact shadow',()=>new T.PlaneGeometry(1,1)),material);
+  shadow.rotation.x=-PI/2;
+  shadow.scale.set(width,length,1);
+  scene.add(shadow);
+  return shadow;
+}
+
+function sidewalkMark(geometry,material,width,length){
+  const mark=new T.Mesh(geometry,material);
+  mark.rotation.x=-PI/2;
+  mark.scale.set(width,length,1);
+  mark.visible=false;
+  scene.add(mark);
+  return mark;
+}
+
+function boot(){
+  renderer=new T.WebGLRenderer({canvas,antialias:!mobileRendering,powerPreference:'high-performance'});
+  renderer.shadowMap.enabled=!mobileRendering;renderer.shadowMap.type=T.PCFSoftShadowMap;
+  renderer.outputColorSpace=T.SRGBColorSpace;
+  scene=new T.Scene();scene.fog=new T.Fog(0xf1d4ac,42,mobileRendering?111:132);
+  camera=new T.PerspectiveCamera(55,1,.08,165);
+  scene.add(new T.HemisphereLight(0xdaf2ea,0xcba589,2.04));
+  sun=new T.DirectionalLight(0xffe5bd,2.02);
+  sun.position.set(-12,17,16);
+  sun.castShadow=!mobileRendering;sun.shadow.mapSize.set(1024,1024);
+  Object.assign(sun.shadow.camera,{left:-14,right:14,top:18,bottom:-18,near:.2,far:58});
+  sun.shadow.camera.updateProjectionMatrix();sun.shadow.bias=-.0006;sun.shadow.normalBias=.037;
+  scene.add(sun,sun.target);
+  street=buildStreet(scene,mobileRendering);
+  resetStreetLooks(street,scene);
+  rider=makeRider();scene.add(rider.root);
+  const contact=mobileRendering?contactShadowMaterial():null;
+  if(contact)riderShadow=contactShadow(contact,1.35,2.75);
+  fishPrototype=fishModel();
+  const ring=G('fish catch ring',()=>new T.RingGeometry(.82,1,26));
+  const dimRing=new T.MeshBasicMaterial({color:0x457776,transparent:true,opacity:.64,depthWrite:false});
+  const litRing=new T.MeshBasicMaterial({color:0xa6f0b2,depthWrite:false});
+  const dot=G('fish projection dot',()=>new T.CircleGeometry(1,18));
+  const dotTint=new T.MeshBasicMaterial({color:0xffcb62,depthWrite:false});
+  const goldRing=new T.MeshBasicMaterial({color:0xffcf75,depthWrite:false});
+  const directRing=new T.MeshBasicMaterial({color:0xd29d60,transparent:true,opacity:.76,depthWrite:false});
+  throwMarks={
+    dimRing,litRing,goldRing,directRing,
+    landing:sidewalkMark(dot,dotTint,.18,.24)
+  };
+  badges={waiting:badgeMaterial('waiting'),ready:badgeMaterial('ready'),fed:badgeMaterial('fed')};
+  supplyGainMaterials=Array.from({length:SUPPLY_FISH},(_,index)=>supplyGainMaterial(index+1));
+  supplyGain=new T.Sprite(supplyGainMaterials[SUPPLY_FISH-1]);
+  supplyGain.visible=false;scene.add(supplyGain);
+  recipients=DELIVERY_ROUTE.map(([at,species])=>{
+    const animal=customerModel(scene,species,1,at);
+    const icon=new T.Sprite(badges.waiting);
+    icon.position.set(5.33,animal.badgeHeight,-at);scene.add(icon);
+    const shadow=contact?contactShadow(contact,1.95,1.55):null;
+    if(shadow)shadow.position.set(5.33,.211,-at);
+    const catchZ=-at+.17;
+    const mark=sidewalkMark(ring,dimRing,.52,CATCH_HALF_LENGTH);
+    mark.position.set(CATCH_X,SIDEWALK_Y+.012,catchZ);
+    const center=sidewalkMark(ring,directRing,.42,DIRECT_HALF_LENGTH);
+    center.position.set(CATCH_X,SIDEWALK_Y+.017,catchZ);
+    return {at,species,animal,icon,shadow,mark,center,catchZ,catchHeight:animal.catchHeight,catchOffset:0,
+      result:'waiting',reaction:0,restingFish:null,quality:null};
+  });
+  supplies=SUPPLIES.map(at=>({at,model:supplyModel(scene,at),used:false}));
+  resetTraffic();
+  resize();window.addEventListener('resize',resize);
+  ready=true;byId('start').disabled=false;byId('start').textContent='开始送鱼';
+  updateSound();requestAnimationFrame(frame);
+}
+
+function updateSound(){
+  const button=byId('sound');
+  button.textContent=sound?'音效开':'音效关';
+  button.setAttribute('aria-pressed',String(sound));
+  button.setAttribute('aria-label',sound?'关闭音效和音乐':'打开音效和音乐');
+}
+function syncMusic(){
+  if(sound&&game.mode==='play'&&!document.hidden)music.play().catch(()=>{});
+  else music.pause();
+}
+function chime(notes){
+  if(!sound)return;
+  try{
+    const Audio=window.AudioContext||window.webkitAudioContext;
+    if(!Audio)return;
+    audioContext??=new Audio();
+    if(audioContext.state==='suspended')audioContext.resume().catch(()=>{});
+    notes.forEach((note,i)=>{
+      const when=audioContext.currentTime+i*.064;
+      const oscillator=audioContext.createOscillator(),volume=audioContext.createGain();
+      oscillator.type='triangle';oscillator.frequency.setValueAtTime(note,when);
+      volume.gain.setValueAtTime(.09,when);volume.gain.exponentialRampToValueAtTime(.001,when+.11);
+      oscillator.connect(volume).connect(audioContext.destination);oscillator.start(when);oscillator.stop(when+.112);
+    });
+  }catch{}
+}
+
+function setMode(mode){
+  game.mode=mode;
+  clearDriveInput();
+  renderSamples=0;renderElapsed=0;fastWindows=0;
+  const playing=mode==='play';
+  const modal=mode==='pause'||mode==='over';
+  byId('menu').hidden=mode!=='menu';byId('hud').hidden=mode==='menu';
+  byId('route').hidden=mode==='menu';byId('controls').hidden=!playing;
+  byId('pause').hidden=!playing;byId('overlay').hidden=!modal;
+  byId('dismissal').hidden=mode!=='dismissal';
+  byId('delivery-report').hidden=mode!=='over';
+  byId('ride-note').hidden=!playing;
+  if(playing)canvas.focus({preventScroll:true});
+  else if(modal)byId('again').focus({preventScroll:true});
+  else if(mode==='dismissal')byId('dismissal-card').focus({preventScroll:true});
+  else byId('start').focus({preventScroll:true});
+  syncMusic();
+}
+
+function clearStageRoad(road){
+  for(const obstacle of road.obstacles)scene.remove(obstacle.model);
+  for(const detour of road.detours)scene.remove(detour.model);
+}
+
+function createStageRoad(stage,offset=0){
+  const {hazards,zones}=roadPlan(stage,SUPPLIES);
+  const items=hazards.map(([at,x,type])=>roadModel(scene,type,x,at));
+  const guides=zones.map(zone=>detourModel(scene,zone));
+  for(const entry of [...items,...guides]){
+    entry.model.position.z-=offset;
+    entry.model.visible=false;
+  }
+  return {obstacles:items,detours:guides};
+}
+
+function resetStreetOrders(){
+  for(const receiver of recipients){
+    if(receiver.restingFish)scene.remove(receiver.restingFish);
+    receiver.restingFish=null;receiver.quality=null;receiver.reaction=0;receiver.catchOffset=0;
+    receiver.result='waiting';
+  }
+  for(const supply of supplies){supply.used=false;supply.model.visible=true}
+}
+
+function resetRound(){
+  for(const shot of game.shots)scene.remove(shot.mesh);
+  for(const spark of game.sparks)scene.remove(spark.mesh);
+  clearStageRoad({obstacles,detours});
+  if(game.nextStage)clearStageRoad(game.nextStage.road);
+  ({obstacles,detours}=createStageRoad(0));
+  resetStreetLooks(street,scene);
+  Object.assign(game,{stage:0,courseOffset:0,distance:0,x:SUPPLY_X,targetX:SUPPLY_X,speed:RUN_SPEED,throttle:RUN_SPEED,
+    steer:0,brake:0,phase:0,fish:8,health:3,score:0,delivered:0,
+    missedOrders:[],rideBand:'',rideBandTime:0,dismissal:null,cooldown:0,hurt:0,supplyPose:0,throwPose:0,shots:[],sparks:[],nextStage:null});
+  resetStreetOrders();resetTraffic();
+  setRideNote('');
+  music.currentTime=0;
+  byId('status').textContent='';
+}
+function startRound(){
+  if(!ready)return;
+  resetRound();setMode('play');updateHud();chime([440,610,795]);
+}
+function showHome(){
+  resetRound();setMode('menu');
+}
+
+function nextStreetIndex(){
+  return (game.stage+1)%STREET_STYLES.length;
+}
+
+function advanceStreet(){
+  const next=game.nextStage;
+  if(!next)return;
+  clearStageRoad({obstacles,detours});
+  ({obstacles,detours}=next.road);
+  for(const entry of [...obstacles,...detours])entry.model.position.z+=STREET_LENGTH;
+  for(const shot of game.shots){
+    shot.path.startZ+=STREET_LENGTH;shot.path.curbZ+=STREET_LENGTH;shot.mesh.position.z+=STREET_LENGTH;
+  }
+  for(const spark of game.sparks)spark.mesh.position.z+=STREET_LENGTH;
+  game.distance-=STREET_LENGTH;game.courseOffset+=STREET_LENGTH;
+  game.stage=next.index;game.nextStage=null;
+  advanceStreetLook(street,scene);
+  if(recipients.every(receiver=>receiver.result==='fed'))game.score+=250;
+  resetStreetOrders();
+  saveBest();
+  announce(STREET_STYLES[game.stage].name);
+  chime([496,660,850]);
+}
+
+function prepareNextStreet(){
+  if(game.nextStage)return;
+  const index=nextStreetIndex();
+  preloadStreetLook(street,scene,index);
+  const block=Math.round(game.courseOffset/STREET_LENGTH)+1;
+  game.nextStage={index,road:createStageRoad(block,STREET_LENGTH)};
+}
+
+function damageBike(message){
+  game.health--;game.hurt=1.05;
+  burst(game.x,.47,-game.distance,0xe99666);announce(message);chime([218,130]);
+  if(game.health===0)crashRound();
+}
+
+function saveBest(){
+  if(game.score>game.best){game.best=game.score;setSetting('arcade-best',game.best)}
+}
+
+function showDeliveryReport(){
+  byId('result-delivered').textContent=game.delivered+' 单';
+  byId('result-ratings').textContent=game.missedOrders.length+' 条';
+  const list=byId('missed-orders'),entries=document.createDocumentFragment();
+  for(const {street,species,distance} of game.missedOrders){
+    const item=document.createElement('li'),customer=document.createElement('span'),marker=document.createElement('small');
+    customer.textContent=STREET_STYLES[street].name+' · '+CUSTOMER_NAMES[species];
+    marker.textContent=distance+' m';
+    item.append(customer,marker);
+    entries.append(item);
+  }
+  list.replaceChildren(entries);
+  list.scrollTop=0;
+  list.hidden=byId('missed-title').hidden=game.missedOrders.length===0;
+}
+
+function crashRound(title='需要修车了'){
+  saveBest();
+  byId('result-title').textContent=title;
+  byId('result-detail').textContent=`骑行 ${Math.floor(game.courseOffset+game.distance)} m · ${STREET_STYLES[game.stage].name}`;
+  byId('result-best').textContent=`${game.score} 分 · 纪录 ${game.best}`;
+  byId('again').textContent='重新骑行';
+  showDeliveryReport();
+  updateHud();
+  setMode('over');chime([252,170]);
+}
+function startDismissal(){
+  const reduced=reducedMotion.matches;
+  game.dismissal={elapsed:0,duration:reduced?.70:DISMISSAL_SECONDS,speed:reduced?0:pace()};
+  saveBest();
+  updateHud();
+  setMode('dismissal');chime([440,331,247]);
+}
+
+function stepDismissal(dt){
+  const dismissal=game.dismissal;
+  const elapsed=Math.min(dismissal.duration,dismissal.elapsed+dt);
+  const remaining=1-elapsed/dismissal.duration;
+  const before=1-dismissal.elapsed/dismissal.duration;
+  const travel=dismissal.speed*dismissal.duration*(before**3-remaining**3)/3;
+  dismissal.elapsed=elapsed;
+  game.distance+=travel;
+  game.phase+=travel*.83;
+  game.brake=1-remaining**3;
+  game.steer*=Math.exp(-dt*8);
+  if(elapsed===dismissal.duration)crashRound('你失去了工作');
+}
+function pauseRound(){
+  if(game.mode==='pause'){setMode('play');updateHud();return}
+  if(game.mode!=='play')return;
+  byId('result-title').textContent='骑行暂停';
+  byId('result-detail').textContent=`累计送达 ${game.delivered} 单`;
+  byId('result-best').textContent='';byId('again').textContent='继续骑行';
+  setMode('pause');
+}
+
+function announce(message){byId('status').textContent=message}
+
+function pace(){return Math.max(2.3,game.speed-(game.hurt>0?1.9:0))}
+
+function setRideNote(kind){
+  const note=byId('ride-note');
+  if((note.dataset.kind||'')===kind)return;
+  note.dataset.kind=kind;
+  note.textContent=RIDE_NOTES[kind]?.text??'';
+}
+
+function updateRideNote(dt,speed){
+  const kph=speed*3.6;
+  const band=kph<=18?'slow':kph>=41?'fast':'';
+  if(band!==game.rideBand){
+    game.rideBand=band;
+    game.rideBandTime=0;
+  }
+  if(!band){setRideNote('');return}
+  const {after}=RIDE_NOTES[band];
+  const end=after+RIDE_NOTE_DURATION;
+  game.rideBandTime=Math.min(end,game.rideBandTime+dt);
+  setRideNote(game.rideBandTime>=after&&game.rideBandTime<end?band:'');
+}
+
+function fishHeight(time){return THROW_HEIGHT+time*(THROW_UP-time*THROW_GRAVITY*.5)}
+
+function throwPath(){
+  const startX=game.x+.31;
+  const startZ=-game.distance-.48;
+  const forward=pace()*.72+2.75;
+  const curbTime=(CATCH_X-startX)/THROW_ACROSS;
+  const curbZ=startZ-forward*curbTime;
+  const curbY=fishHeight(curbTime);
+  return {startX,startZ,forward,curbTime,curbZ,curbY};
+}
+
+function throwEnd(path){
+  let endTime=FALL_TIME;
+  for(const look of street.looks){
+    for(const facade of look.facades){
+      const time=(facade.x-path.startX)/THROW_ACROSS;
+      const at=facade.at+look.offset;
+      if(time<endTime&&Math.abs(path.startZ-path.forward*time+at)<=facade.halfWidth)endTime=time;
+    }
+  }
+  return endTime;
+}
+
+function catchAtCurb(path){
+  return recipients.find(receiver=>{
+    if(receiver.result!=='waiting')return false;
+    const height=path.curbY-receiver.catchHeight;
+    return Math.abs(path.curbZ-receiver.catchZ)<=CATCH_HALF_LENGTH&&height>=-.77&&height<=.82;
+  });
+}
+
+function directDelivery(receiver,path){
+  return Math.abs(path.curbZ-receiver.catchZ)<=DIRECT_HALF_LENGTH&&Math.abs(path.curbY-receiver.catchHeight)<.66;
+}
+
+function fishInFlightTo(receiver){
+  return game.shots.find(shot=>shot.approaching===receiver&&shot.age<shot.path.curbTime);
+}
+
+function aimedCatch(path){
+  const receiver=catchAtCurb(path);
+  return receiver&&!fishInFlightTo(receiver)?receiver:undefined;
+}
+
+function updateHud(){
+  const target=aimedCatch(throwPath());
+  const progress=Math.min(100,Math.floor(game.distance/STREET_LENGTH*100));
+  const district=STREET_STYLES[game.stage].name;
+  const speed=Math.round(pace()*3.6);
+  const braking=game.brake>.18;
+  const misses=game.missedOrders.length;
+  const key=[game.delivered,game.fish,game.health,game.score,progress,district,target?.at,misses,game.cooldown<=0,speed,braking].join(':');
+  if(lastHud===key)return;
+  lastHud=key;
+  byId('delivered').textContent=game.delivered;
+  byId('score').textContent=game.score;
+  byId('stock').textContent=game.fish;
+  byId('stock').dataset.empty=String(game.fish===0);
+  byId('health').textContent='●'.repeat(game.health)+'○'.repeat(3-game.health);
+  byId('health').setAttribute('aria-label',`剩余车况 ${game.health} 格`);
+  byId('district').textContent=district;
+  byId('speed').textContent=speed;
+  byId('speedometer').dataset.braking=String(braking);
+  byId('route-fill').style.width=`${progress}%`;byId('route-progress').setAttribute('aria-valuenow',`${progress}`);
+  const armed=game.fish>0&&game.cooldown<=0;
+  byId('throw-fish').dataset.ready=String(armed&&!!target);
+  const strikes=byId('misses');
+  strikes.textContent=misses+' / '+MISS_LIMIT;
+  strikes.dataset.count=String(misses);
+}
+
+function steerBike(direction,amount=.47){
+  if(game.mode==='play')game.targetX=clamp(game.targetX+direction*amount,-ROAD_LIMIT,ROAD_LIMIT);
+}
+
+function adjustThrottle(amount){
+  game.throttle=clamp(game.throttle+amount,MIN_SPEED,MAX_SPEED);
+}
+
+function placeOnCoast(model,x,y,z){
+  model.position.set(x+coastCenter(-z),y,z);
+}
+
+function throwFish(){
+  if(game.mode!=='play'||game.cooldown>0)return;
+  if(game.fish===0){announce('鱼用完了，骑过蓝色鱼箱补充');chime([184]);return}
+  const path=throwPath();
+  const fish=fishPrototype.clone();scene.add(fish);fish.castShadow=true;
+  placeOnCoast(fish,path.startX,THROW_HEIGHT,path.startZ);
+  fish.rotation.y=Math.atan2(path.forward,THROW_ACROSS+coastSlope(-path.startZ)*path.forward);
+  fish.scale.setScalar(1.18);
+  game.shots.push({mesh:fish,path,endTime:throwEnd(path),age:0,approaching:catchAtCurb(path)});
+  game.fish--;game.cooldown=.25;game.throwPose=.30;
+  chime([390,510]);
+  updateHud();
+}
+
+function burst(x,y,z,color){
+  const geometry=G('delivery spark',()=>new T.OctahedronGeometry(.087));
+  const worldX=x+coastCenter(-z);
+  for(let i=0;i<10;i++){
+    const angle=i*TAU/10;
+    const bit=mesh(scene,geometry,color,worldX,y,z);
+    game.sparks.push({mesh:bit,dx:Math.sin(angle)*1.66,dy:.65+streetNoise(i+80)*2.2,dz:Math.cos(angle)*1.93,life:.53});
+  }
+}
+
+function updateShots(dt){
+  const flying=[];
+  for(const shot of game.shots){
+    const {path}=shot;
+    const nextAge=Math.min(shot.age+dt,shot.endTime);
+    // Evaluate the actual curb crossing even when a frame steps past it.
+    const receiver=shot.age<path.curbTime&&nextAge>=path.curbTime?catchAtCurb(path):undefined;
+    if(receiver){
+      receiver.result='fed';
+      const direct=directDelivery(receiver,path);
+      game.delivered++;
+      game.score+=direct?150:50;
+      receiver.reaction=CATCH_TIME;
+      receiver.quality=direct?'direct':'mat';
+      receiver.catchOffset=path.curbZ-receiver.catchZ;
+      if(direct){
+        scene.remove(shot.mesh);
+      }else{
+        receiver.restingFish=shot.mesh;
+        receiver.restHeight=path.curbY;
+        placeOnCoast(shot.mesh,CATCH_X,path.curbY,path.curbZ);
+      }
+      announce(`${CUSTOMER_NAMES[receiver.species]}${direct?'直接接住，加 150 分':'收到鱼，加 50 分'}`);
+      burst(CATCH_X,path.curbY,path.curbZ,direct?0xffd181:0x9be7ba);
+      chime(direct?[640,860,1120]:[520,760]);
+      continue;
+    }
+    shot.age=nextAge;
+    const x=path.startX+THROW_ACROSS*nextAge;
+    const z=path.startZ-path.forward*nextAge;
+    const y=fishHeight(nextAge);
+    placeOnCoast(shot.mesh,x,y,z);
+    shot.mesh.rotation.x+=dt*7.8;
+    if(nextAge<shot.endTime){flying.push(shot);continue}
+    scene.remove(shot.mesh);
+    burst(x,y,z,0xe0ba94);
+    announce('鱼落空了');chime([292]);
+  }
+  game.shots=flying;
+}
+function updateSparks(dt){
+  game.sparks=game.sparks.filter(spark=>{
+    spark.life-=dt;
+    if(spark.life<=0){scene.remove(spark.mesh);return false}
+    spark.dy-=dt*6;
+    spark.mesh.position.x+=spark.dx*dt;spark.mesh.position.y+=spark.dy*dt;spark.mesh.position.z+=spark.dz*dt;
+    spark.mesh.scale.setScalar(clamp(spark.life/.26,0,1));
+    return true;
+  });
+}
+
+function step(dt){
+  const oldDistance=game.distance,oldX=game.x;
+  game.cooldown=Math.max(0,game.cooldown-dt);
+  game.hurt=Math.max(0,game.hurt-dt);
+  game.throwPose=Math.max(0,game.throwPose-dt);
+  game.supplyPose=Math.max(0,game.supplyPose-dt);
+  const keySteer=Number(heldKeys.has('KeyD')||heldKeys.has('ArrowRight'))-Number(heldKeys.has('KeyA')||heldKeys.has('ArrowLeft'));
+  const gestureSteer=swipe?.axis==='x'?swipe.amount:0;
+  const padSteer=Number(heldDrive.has('right'))-Number(heldDrive.has('left'));
+  const steering=clamp(keySteer+gestureSteer+padSteer,-1,1);
+  if(steering)steerBike(steering,dt*4.7);
+  const gestureSpeed=swipe?.axis==='y'?swipe.amount:0;
+  const padSpeed=Number(heldDrive.has('accelerate'))-Number(heldDrive.has('brake'));
+  const driveSpeed=clamp(gestureSpeed+padSpeed,-1,1);
+  if(driveSpeed)adjustThrottle(driveSpeed*dt*(driveSpeed<0?13.2:8.4));
+  const speeding=heldKeys.has('KeyW')||heldKeys.has('ArrowUp');
+  const braking=heldKeys.has('KeyS')||heldKeys.has('ArrowDown');
+  const requested=braking?MIN_SPEED:speeding?MAX_SPEED:game.throttle;
+  const speedError=requested-game.speed;
+  game.speed+=clamp(speedError,-dt*14.4,dt*7.2);
+  game.brake=mix(game.brake,braking||driveSpeed<0||speedError<-.14?1:0,1-Math.exp(-dt*13));
+  const speed=pace();
+  game.distance+=dt*speed;
+  game.phase+=dt*speed*.83;
+  const slide=clamp((game.targetX-game.x)*(1-Math.exp(-dt*12)),-dt*8.9,dt*8.9);
+  game.x+=slide;
+  const turn=dt>0?clamp(Math.atan2(slide/dt,speed)/.64,-1,1):0;
+  game.steer=mix(game.steer,turn,1-Math.exp(-dt*13));
+  for(const obstacle of obstacles){
+    if(obstacle.at>game.distance+1.25)break;
+    if(obstacle.used||obstacle.at+obstacle.halfDepth<oldDistance||obstacle.at-obstacle.halfDepth>game.distance||
+      Math.abs(game.x-obstacle.x)>obstacle.halfWidth)continue;
+    if(game.hurt>0)continue;
+    obstacle.used=true;
+    damageBike('撞到路障了');
+    if(game.mode==='over')return;
+  }
+  stepTraffic(dt,game.courseOffset+oldDistance,oldX);
+  if(game.mode==='over')return;
+  for(const supply of supplies){
+    if(supply.used||game.fish===MAX_STOCK||supply.at<oldDistance-1.05||supply.at>game.distance+.93||Math.abs(game.x-SUPPLY_X)>.93)continue;
+    const added=Math.min(SUPPLY_FISH,MAX_STOCK-game.fish);
+    supply.used=true;supply.model.visible=false;game.fish+=added;
+    supplyGain.material=supplyGainMaterials[added-1];
+    game.supplyPose=.88;
+    burst(game.x,.68,-supply.at,0x96efd5);announce(`补充了 ${added} 条鱼`);chime([525,680,970]);
+  }
+  for(const receiver of recipients){
+    receiver.reaction=Math.max(0,receiver.reaction-dt);
+    if(receiver.restingFish&&receiver.reaction===0){
+      scene.remove(receiver.restingFish);
+      receiver.restingFish=null;
+    }
+  }
+  updateShots(dt);updateSparks(dt);
+  for(const receiver of recipients){
+    if(receiver.result!=='waiting'||receiver.at>=game.distance-MISS_GRACE||fishInFlightTo(receiver))continue;
+    receiver.result='missed';
+    game.missedOrders.push({street:game.stage,species:receiver.species,distance:game.courseOffset+receiver.at});
+    const misses=game.missedOrders.length;
+    if(misses>=MISS_LIMIT){startDismissal();return}
+    announce('漏单 '+misses+' / '+MISS_LIMIT);chime([302,240]);
+  }
+  if(game.distance>=STREET_LENGTH-150)prepareNextStreet();
+  if(game.distance>=STREET_LENGTH)advanceStreet();
+  updateRideNote(dt,speed);
+  updateHud();
+}
+
+const watch=V();
+function drawThrowMark(mark,path){
+  mark.visible=game.mode==='play'&&game.fish>0&&recipients.some(receiver=>
+    receiver.result==='waiting'&&Math.abs(path.curbZ-receiver.catchZ)<4.5);
+  if(mark.visible)placeOnCoast(mark,CATCH_X,SIDEWALK_Y+.024,path.curbZ);
+}
+
+function drawStageRoad(road,offset=0){
+  for(const obstacle of road.obstacles){
+    const gap=obstacle.at+offset-game.distance;
+    obstacle.model.visible=gap>-14&&gap<(mobileRendering?80:110);
+  }
+  const local=game.distance-offset;
+  for(const detour of road.detours)detour.model.visible=detour.end>local-16&&detour.start<local+94;
+}
+
+function draw(){
+  const portrait=camera.aspect<.95;
+  const menu=game.mode==='menu';
+  const z=-game.distance;
+  const center=coastCenter(game.distance);
+  rider.root.position.set(center+game.x,.025,z);
+  if(riderShadow)riderShadow.position.set(center+game.x,.033,z);
+  pose(rider,menu?game.time:game.phase,game.steer,menu,game.brake);
+  rider.root.rotation.y+=coastYaw(game.distance);
+  if(game.dismissal?.speed>0){
+    const stopped=T.MathUtils.smoothstep(game.dismissal.elapsed,.35,1.45);
+    rider.head.rotation.x+=.36*stopped;
+    rider.body.rotation.x+=.16*stopped;
+  }
+  if(game.throwPose>0){
+    const toss=Math.sin(game.throwPose/.30*PI);
+    rider.body.rotation.z+=.19*toss;
+    rider.body.rotation.x-=.08*toss;
+  }
+  if(game.hurt>0)rider.root.rotation.z+=Math.sin(game.hurt*30)*game.hurt*.12;
+
+  const fov=menu?(portrait?61:53):(portrait?63:52);
+  if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix()}
+  if(menu){
+    const back=portrait?9.9:7.62;
+    camera.position.set(coastCenter(-back)+(portrait?-3.15:-5.65),portrait?5.75:4.73,back);
+    watch.set(coastCenter(13)+(portrait?-.28:-.65),portrait?2.75:1.69,-13);
+  }else{
+    const halfFov=Math.tan(camera.fov*PI/360);
+    const back=portrait?Math.max(18,7.10/(camera.aspect*halfFov)-1):13.1;
+    const lateral=back*(portrait ? .25 : .44);
+    const height=back*(portrait?.65:.75);
+    const anchorX=(portrait?-.06:.34)+game.x*(portrait?.125:.39);
+    const eyeX=coastCenter(game.distance-back)+anchorX-lateral;
+    const aimX=center+anchorX;
+    const groundDistance=Math.hypot(back,aimX-eyeX);
+    const pitch=Math.atan2(1.37-height,groundDistance)+Math.atan(.17*halfFov);
+    const ahead=(back+12)/back;
+    const bendAhead=coastCenter(game.distance+12)-center-coastSlope(game.distance)*12;
+    camera.position.set(eyeX,height,z+back);
+    watch.set(eyeX+(aimX-eyeX)*ahead+bendAhead*.64,height+Math.tan(pitch)*groundDistance*ahead,z-12);
+  }
+  camera.lookAt(watch);
+  if(!mobileRendering){
+    sun.position.set(center-12,17,z+4);sun.target.position.set(center,0,z-12);
+  }
+  updateStreetAtmosphere(street,camera,game.time,game.distance,mobileRendering,renderTier,game.courseOffset,scene.fog);
+
+  const canThrow=game.mode==='play'&&game.fish>0&&game.cooldown===0;
+  const path=throwPath();
+  const readyReceiver=canThrow?aimedCatch(path):null;
+  drawThrowMark(throwMarks.landing,path);
+  drawTraffic();
+  for(const receiver of recipients){
+    const future=game.nextStage&&receiver.at-game.distance<-STREET_LENGTH*.5;
+    const offset=future?STREET_LENGTH:0;
+    const status=future?'waiting':receiver.result;
+    const gap=receiver.at+offset-game.distance;
+    receiver.animal.root.visible=gap>-19&&gap<(mobileRendering?69:102);
+    if(receiver.shadow)receiver.shadow.visible=receiver.animal.root.visible;
+    const aimed=receiver===readyReceiver;
+    const precision=aimed&&directDelivery(receiver,path);
+    receiver.mark.visible=game.mode==='play'&&status==='waiting'&&gap>-MISS_GRACE&&gap<19;
+    receiver.mark.material=aimed?throwMarks.litRing:throwMarks.dimRing;
+    receiver.center.visible=receiver.mark.visible;
+    receiver.center.material=precision?throwMarks.goldRing:throwMarks.directRing;
+    receiver.icon.visible=gap>-13&&gap<26&&status!=='missed'&&(status!=='fed'||receiver.reaction>0);
+    if(!receiver.animal.root.visible)continue;
+    const markerZ=receiver.catchZ-offset;
+    placeOnCoast(receiver.mark,CATCH_X,SIDEWALK_Y+.012,markerZ);
+    placeOnCoast(receiver.center,CATCH_X,SIDEWALK_Y+.017,markerZ);
+    placeOnCoast(receiver.icon,5.33,receiver.animal.badgeHeight+Math.sin(game.time*3+receiver.at)*.062,-receiver.at-offset);
+    const incoming=!future&&status==='waiting'?fishInFlightTo(receiver):null;
+    const reach=incoming?incoming.age/incoming.path.curbTime:0;
+    const celebration=status==='fed'?receiver.reaction/CATCH_TIME:0;
+    const reachZ=incoming?(incoming.path.curbZ-receiver.catchZ)*reach:receiver.catchOffset*Math.min(1,celebration*2.6);
+    poseCustomer(receiver.animal,game.time,receiver.at,aimed,reach,receiver.quality==='direct'?celebration:0);
+    if(!future&&receiver.restingFish){
+      const settle=clamp((1-celebration)*2.2,0,1);
+      receiver.restingFish.position.y=mix(receiver.restHeight,SIDEWALK_Y+.12,settle*settle);
+      receiver.restingFish.rotation.x=settle*PI*.5;
+      receiver.animal.head.rotation.x+=Math.sin(settle*PI*.67)*.40*celebration;
+    }
+    const animalZ=-receiver.at-offset+reachZ*.83;
+    placeOnCoast(receiver.animal.root,5.33,receiver.animal.root.position.y,animalZ);
+    receiver.animal.root.rotation.y=-(PI/2-.33)+coastYaw(-animalZ);
+    if(receiver.shadow)placeOnCoast(receiver.shadow,5.33,.211,animalZ);
+    receiver.icon.material=status==='fed'?badges.fed:aimed?badges.ready:badges.waiting;
+    receiver.icon.scale.setScalar(aimed?1.10:.76);
+  }
+  for(const supply of supplies){
+    const future=game.nextStage&&supply.at-game.distance<-STREET_LENGTH*.5;
+    const at=supply.at+(future?STREET_LENGTH:0);
+    const gap=at-game.distance;
+    supply.model.visible=(future||!supply.used)&&gap>-4&&gap<55;
+    if(supply.model.visible){
+      placeOnCoast(supply.model,SUPPLY_X,.027,-at);
+      supply.model.rotation.y=coastYaw(at);
+      supply.model.userData.marker.position.y=2.11+Math.sin(game.time*4)*.13;
+    }
+  }
+  drawStageRoad({obstacles,detours});
+  if(game.nextStage)drawStageRoad(game.nextStage.road,STREET_LENGTH);
+  supplyGain.visible=!menu&&game.supplyPose>0;
+  if(supplyGain.visible){
+    const elapsed=1-game.supplyPose/.88;
+    placeOnCoast(supplyGain,game.x,3.10+elapsed*1.05,z-.38);
+    supplyGain.scale.set(1.33,.73,1);
+    supplyGain.material.opacity=clamp(game.supplyPose/.23,0,1);
+  }
+  renderer.render(scene,camera);
+}
+
+function frame(now){
+  const elapsed=previousFrame?Math.max(0,(now-previousFrame)/1000):0;
+  const dt=Math.min(elapsed,.12);
+  previousFrame=now;game.time+=dt;
+  if(game.mode==='play'){
+    if(mobileRendering)sampleRenderInterval(elapsed);
+    // Keep collision checks small even if a rendered frame is late.
+    const slices=Math.max(1,Math.ceil(dt/.03));
+    for(let i=0;i<slices&&game.mode==='play';i++)step(dt/slices);
+  }else if(game.mode==='dismissal')stepDismissal(dt);
+  draw();requestAnimationFrame(frame);
+}
+
+byId('start').onclick=startRound;byId('pause').onclick=pauseRound;
+byId('home').onclick=showHome;byId('again').onclick=()=>game.mode==='pause'?pauseRound():startRound();
+byId('reload').onclick=()=>location.reload();
+byId('sound').onclick=()=>{sound=!sound;setSetting('sound',sound?'on':'off');updateSound();syncMusic();chime([502,720])};
+byId('throw-fish').onclick=()=>throwFish();
+
+const MOVES={ArrowLeft:-1,KeyA:-1,ArrowRight:1,KeyD:1};
+const SPEED_KEYS={ArrowDown:-1,KeyS:-1,ArrowUp:1,KeyW:1};
+const THROWS=new Set(['Space','KeyE','KeyX']);
+function clearDriveInput(){
+  heldKeys.clear();
+  heldDrive.clear();
+  swipe=null;
+  for(const button of driveButtons)button.removeAttribute('data-held');
+}
+
+function nudgeDrive(action){
+  if(action==='left'||action==='right')steerBike(action==='left'?-1:1,.24);
+  else adjustThrottle(action==='brake'?-1.05:1.05);
+}
+
+for(const button of driveButtons){
+  const action=button.dataset.drive;
+  button.addEventListener('pointerdown',event=>{
+    if(game.mode!=='play'||event.button!==0||heldDrive.has(action))return;
+    heldDrive.set(action,event.pointerId);
+    button.dataset.held='true';
+    button.setPointerCapture(event.pointerId);
+    nudgeDrive(action);
+    event.preventDefault();
+  });
+  function release(event){
+    if(heldDrive.get(action)!==event.pointerId)return;
+    heldDrive.delete(action);
+    button.removeAttribute('data-held');
+  }
+  button.addEventListener('pointerup',release);
+  button.addEventListener('pointercancel',release);
+  button.addEventListener('lostpointercapture',release);
+  button.addEventListener('contextmenu',event=>event.preventDefault());
+  button.addEventListener('click',event=>{
+    if(event.detail===0&&game.mode==='play')nudgeDrive(action);
+  });
+}
+
+window.addEventListener('keydown',event=>{
+  if(event.altKey||event.ctrlKey||event.metaKey||event.repeat||!ready)return;
+  if((event.code==='KeyP'||event.code==='Escape')&&(game.mode==='play'||game.mode==='pause')){
+    event.preventDefault();pauseRound();return;
+  }
+  if(game.mode!=='play')return;
+  if(MOVES[event.code]||SPEED_KEYS[event.code]){
+    event.preventDefault();
+    heldKeys.add(event.code);
+    if(MOVES[event.code])steerBike(MOVES[event.code],.16);
+    if(SPEED_KEYS[event.code])adjustThrottle(SPEED_KEYS[event.code]*2.5);
+  }
+  if(THROWS.has(event.code)&&!(event.code==='Space'&&event.target instanceof HTMLButtonElement)){
+    event.preventDefault();throwFish();
+  }
+});
+window.addEventListener('keyup',event=>{
+  if(!heldKeys.delete(event.code)||game.mode!=='play')return;
+  const direction=SPEED_KEYS[event.code];
+  if(direction<0)game.throttle=Math.min(game.throttle,game.speed);
+  if(direction>0)game.throttle=Math.max(game.throttle,game.speed);
+});
+window.addEventListener('blur',clearDriveInput);
+canvas.addEventListener('pointerdown',event=>{
+  if(game.mode!=='play'||event.button!==0||swipe)return;
+  swipe={id:event.pointerId,x:event.clientX,y:event.clientY,started:event.timeStamp,axis:null,amount:0};
+  canvas.setPointerCapture(event.pointerId);
+});
+function trackGesture(event){
+  if(!swipe||swipe.id!==event.pointerId)return;
+  const dx=event.clientX-swipe.x,dy=event.clientY-swipe.y;
+  if(!swipe.axis){
+    const horizontal=Math.abs(dx),vertical=Math.abs(dy);
+    if(vertical>=11&&vertical>=horizontal*1.08)swipe.axis='y';
+    else if(horizontal>=13&&horizontal>=vertical)swipe.axis='x';
+    else if(Math.hypot(dx,dy)>20)swipe.axis='y';
+    if(swipe.axis==='x')steerBike(Math.sign(dx),.24);
+    if(swipe.axis==='y')adjustThrottle(-Math.sign(dy)*.62);
+  }
+  if(!swipe.axis)return;
+  const displacement=swipe.axis==='x'?dx:-dy;
+  swipe.amount=Math.sign(displacement)*clamp((Math.abs(displacement)-7)/31,0,1);
+}
+canvas.addEventListener('pointermove',trackGesture);
+canvas.addEventListener('pointerrawupdate',trackGesture);
+canvas.addEventListener('pointerup',event=>{
+  if(!swipe||swipe.id!==event.pointerId)return;
+  trackGesture(event);
+  const tap=!swipe.axis&&event.timeStamp-swipe.started<=450;
+  swipe=null;
+  if(tap)throwFish();
+});
+function cancelGesture(event){if(swipe?.id===event.pointerId)swipe=null}
+canvas.addEventListener('pointercancel',cancelGesture);
+canvas.addEventListener('lostpointercapture',cancelGesture);
+canvas.addEventListener('contextmenu',event=>{if(game.mode==='play')event.preventDefault()});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&game.mode==='play')pauseRound();
+  previousFrame=0;
+});
+
+try{boot()}catch(error){console.error(error);byId('no-graphics').hidden=false}
