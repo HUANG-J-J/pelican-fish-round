@@ -712,6 +712,10 @@ function draw(){
   const ahead=(back+12)/back;
   const bendAhead=coastCenter(game.distance+12)-center-coastSlope(game.distance)*12;
   camera.position.set(eyeX,height,z+back);
+  if(menu&&!reducedMotion.matches){
+    const sway=Math.sin(game.time*.53)*(PI/60);
+    camera.position.sub(rider.root.position).applyAxisAngle(upVector,sway).add(rider.root.position);
+  }
   watch.set(eyeX+(aimX-eyeX)*ahead+bendAhead*.64,height+Math.tan(pitch)*groundDistance*ahead,z-12);
   camera.lookAt(watch);
   if(!mobileRendering){
