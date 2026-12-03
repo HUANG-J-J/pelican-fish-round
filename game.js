@@ -60,7 +60,7 @@ const driveButtons=[...document.querySelectorAll('[data-drive]')];
 let supplyGainMaterials;
 let throwMarks;
 let previousFrame=0,ready=false,sound=getSetting('sound','on')==='on',audioContext=null,swipe=null,lastHud='';
-let renderTier=mobileRendering?1:0,renderSamples=0,renderElapsed=0,fastWindows=0,riderShadow;
+let renderTier=mobileRendering?1:0,renderSamples=0,renderElapsed=0,fastWindows=0,upgradeWindows=3,sinceUpgrade=Infinity,riderShadow;
 let resultTitle='repairs',lastAnnouncement=null;
 
 function resize(){
@@ -81,14 +81,21 @@ function resize(){
 function sampleRenderInterval(elapsed){
   if(!Number.isFinite(elapsed)||elapsed<=0)return;
   renderSamples++;
-  renderElapsed+=Math.min(elapsed,.2);
+  // Clamp one-off stalls (round start, tab switch) so a single hitch can't drop a tier.
+  renderElapsed+=Math.min(elapsed,.05);
   if(renderSamples<55&&(renderSamples<6||renderElapsed<.75))return;
   const average=renderElapsed/renderSamples;
   renderSamples=0;renderElapsed=0;
   const previous=renderTier;
-  fastWindows=average<.018?fastWindows+1:0;
-  if(average>.026)renderTier=Math.min(renderTier+(average>.065?2:1),MOBILE_PIXEL_RATIOS.length-1);
-  else if(fastWindows>=3){renderTier=Math.max(0,renderTier-1);fastWindows=0}
+  // Aim for 60 fps: drop a tier below ~54 fps. A tier that fails right after an
+  // upgrade doubles the wait before the next try, so it settles instead of flickering.
+  sinceUpgrade++;
+  fastWindows=average<.0175?fastWindows+1:0;
+  if(average>.0185){
+    if(sinceUpgrade<=3)upgradeWindows=Math.min(upgradeWindows*2,64);
+    renderTier=Math.min(renderTier+(average>.04?2:1),MOBILE_PIXEL_RATIOS.length-1);
+    fastWindows=0;
+  }else if(fastWindows>=upgradeWindows&&renderTier>0){renderTier--;fastWindows=0;sinceUpgrade=0}
   if(renderTier!==previous)resize();
 }
 
