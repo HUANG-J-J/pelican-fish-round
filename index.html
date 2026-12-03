@@ -7,7 +7,7 @@
   <meta name="description" content="沿海骑过七种街景，为路边的动物送鱼。">
   <title>鹈鹕外卖</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="game.css?v=6959a87">
+  <link rel="stylesheet" href="game.css?v=ec325661348d">
   <script defer src="three.min.js"></script>
   <script defer src="bird-art.js"></script>
   <script defer src="architecture.js"></script>
@@ -16,8 +16,9 @@
   <script defer src="themes.js"></script>
   <script defer src="route.js"></script>
   <script defer src="animals.js"></script>
-  <script defer src="traffic.js"></script>
-  <script defer src="game.js?v=457d20274c14"></script>
+  <script defer src="traffic.js?v=4565441daa00"></script>
+  <script defer src="i18n.js?v=2b8551a81144"></script>
+  <script defer src="game.js?v=1518a1bb4dc6"></script>
   <script>
     if (location.protocol === 'https:') {
       const counter = document.createElement('script');
@@ -29,40 +30,47 @@
   </script>
 </head>
 <body>
-  <main class="game" aria-label="鹈鹕外卖">
+  <main class="game" aria-label="鹈鹕外卖" data-i18n-label="game">
     <header class="topbar">
-      <div class="brand ride-brand"><span class="fish-mark" aria-hidden="true"></span><strong>鹈鹕外卖</strong></div>
+      <div class="brand ride-brand"><span class="fish-mark" aria-hidden="true"></span><strong data-i18n="game">鹈鹕外卖</strong></div>
       <div class="arcade-brand">
         <span class="brandmark" aria-hidden="true">≈</span>
-        <div><strong>海风街机</strong><small lang="en">SEABREEZE ARCADE</small></div>
+        <div><strong data-i18n="brand">海风街机</strong><small lang="en" data-i18n="brandSub">SEABREEZE ARCADE</small></div>
       </div>
       <div id="hud" class="hud" hidden>
-        <div class="stat"><span>已送</span><strong id="delivered">0</strong></div>
-        <div class="stat"><span>余鱼</span><strong id="stock">0</strong></div>
-        <div class="stat condition"><span>车况</span><strong id="health">●●●</strong></div>
-        <div class="stat"><span>分数</span><strong id="score">0</strong></div>
+        <div class="stat"><span data-i18n="delivered">已送</span><strong id="delivered">0</strong></div>
+        <div class="stat"><span data-i18n="stock">余鱼</span><strong id="stock">0</strong></div>
+        <div class="stat condition"><span data-i18n="health">车况</span><strong id="health">●●●</strong></div>
+        <div class="stat"><span data-i18n="score">分数</span><strong id="score">0</strong></div>
       </div>
       <div class="utilities">
-        <button id="sound" type="button" class="tool" aria-pressed="true" aria-label="关闭音效和音乐">音效开</button>
-        <button id="pause" type="button" class="tool" hidden>暂停</button>
+        <button id="language" type="button" class="tool icon-tool language-toggle" aria-label="Switch to English" title="Switch to English" lang="en" data-i18n="switchLabel" data-i18n-label="switchHint" data-i18n-title="switchHint">EN</button>
+        <button id="sound" type="button" class="tool icon-tool" aria-pressed="true" aria-label="音效" title="音效 (M)" data-i18n-label="sound" data-i18n-title="soundHint">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 9h4l5-4v14l-5-4H3z"/>
+            <path class="sound-on" d="M15 8q4 4 0 8 M18 5q7 7 0 14"/>
+            <path class="sound-off" d="M16 9l5 6 M21 9l-5 6"/>
+          </svg>
+        </button>
+        <button id="pause" type="button" class="tool" data-i18n="pause" hidden>暂停</button>
       </div>
     </header>
 
     <div class="stage">
-      <canvas id="world" aria-label="鹈鹕外卖的三维街道" tabindex="-1"></canvas>
+      <canvas id="world" aria-label="鹈鹕外卖的三维街道" data-i18n-label="canvas" tabindex="-1"></canvas>
       <div id="menu" class="menu">
         <section class="cover">
           <div class="wordmark" lang="en">PELICAN FISH ROUND</div>
-          <h1>鹈鹕<span>外卖</span></h1>
-          <p class="orders-rule">累计漏送 3 单就丢工作</p>
+          <h1><span class="title-main" data-i18n="titleBird">鹈鹕</span><span data-i18n="titleDelivery">外卖</span></h1>
+          <p class="orders-rule" data-i18n="ordersRule">累计漏送 3 单就丢工作</p>
           <button id="start" type="button" class="primary" disabled>街道加载中</button>
-          <details class="controls-help">
-            <summary>操作</summary>
-            <div class="intro-keys"><span><kbd>A</kbd> <kbd>D</kbd> 转向</span><span><kbd>W</kbd> 加速 <kbd>S</kbd> 刹车</span><span><kbd>E</kbd> 投鱼</span></div>
-            <div class="intro-touch">点画面投鱼 · 长按控车</div>
+          <details class="controls-help" open>
+            <summary data-i18n="controls">操作</summary>
+            <div class="intro-keys"><span><kbd>A</kbd> <kbd>D</kbd> <span data-i18n="steer">转向</span></span><span><kbd>W</kbd> <span data-i18n="accelerate">加速</span> <kbd>S</kbd> <span data-i18n="brake">刹车</span></span><span><kbd>E</kbd> <span data-i18n="throwFish">投鱼</span></span></div>
+            <div class="intro-touch" data-i18n="touch">点画面投鱼 · 长按控车</div>
           </details>
         </section>
-        <a class="social-link" href="https://x.com/JJBondBuilds" target="_blank" rel="noopener noreferrer" aria-label="X 上的 @JJBondBuilds">
+        <a class="social-link" href="https://x.com/JJBondBuilds" target="_blank" rel="noopener noreferrer" aria-label="X 上的 @JJBondBuilds" data-i18n-label="social">
           <span class="social-mark" aria-hidden="true">𝕏</span><span>@JJBondBuilds</span>
         </a>
       </div>
@@ -71,29 +79,29 @@
     <div id="route" class="route" hidden>
       <div class="route-line">
         <span id="district">苏州园林</span>
-        <span class="miss-stat">漏单 <b id="misses">0 / 3</b></span>
-        <span id="speedometer" aria-label="当前时速"><strong id="speed">32</strong> <small>km/h</small></span>
+        <span class="miss-stat"><span data-i18n="missed">漏单</span> <b id="misses">0 / 3</b></span>
+        <span id="speedometer" aria-label="当前时速" data-i18n-label="speed"><strong id="speed">32</strong> <small>km/h</small></span>
       </div>
-      <div id="route-progress" class="meter" role="progressbar" aria-label="路线进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="route-fill"></div></div>
+      <div id="route-progress" class="meter" role="progressbar" aria-label="路线进度" data-i18n-label="progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="route-fill"></div></div>
       <div id="ride-note" class="ride-note" role="status" aria-atomic="true"></div>
     </div>
     <div id="status" class="sr-only" role="status" aria-atomic="true"></div>
 
-    <nav id="controls" class="controls" aria-label="骑行操作" hidden>
-      <div class="steering" role="group" aria-label="控车">
-        <button type="button" class="steer" data-drive="left" aria-label="向左转向">←</button>
-        <button type="button" class="steer" data-drive="accelerate" aria-label="加速">↑</button>
-        <button type="button" class="steer" data-drive="brake" aria-label="减速">↓</button>
-        <button type="button" class="steer" data-drive="right" aria-label="向右转向">→</button>
+    <nav id="controls" class="controls" aria-label="骑行操作" data-i18n-label="rideControls" hidden>
+      <div class="steering" role="group" aria-label="控车" data-i18n-label="steering">
+        <button type="button" class="steer" data-drive="left" aria-label="向左转向" data-i18n-label="left">←</button>
+        <button type="button" class="steer" data-drive="accelerate" aria-label="加速" data-i18n-label="accelerate">↑</button>
+        <button type="button" class="steer" data-drive="brake" aria-label="减速" data-i18n-label="slowDown">↓</button>
+        <button type="button" class="steer" data-drive="right" aria-label="向右转向" data-i18n-label="right">→</button>
       </div>
-      <button id="throw-fish" class="throw" type="button" aria-label="投鱼"><kbd>E</kbd><span class="fish-mark" aria-hidden="true"></span></button>
+      <button id="throw-fish" class="throw" type="button" aria-label="投鱼" data-i18n-label="throwFish"><kbd>E</kbd><span class="fish-mark" aria-hidden="true"></span></button>
     </nav>
 
     <div id="dismissal" class="dismissal" hidden>
       <div class="dismissal-card" id="dismissal-card" tabindex="-1" role="status">
         <div class="complaints" aria-hidden="true"><i>!</i><i>!</i><i>!</i></div>
-        <strong>你被三个客户举报了</strong>
-        <span>你失去了这份工作</span>
+        <strong data-i18n="reported">你被三个客户举报了</strong>
+        <span data-i18n="fired">你失去了这份工作</span>
       </div>
     </div>
     <div id="overlay" class="overlay" hidden>
@@ -101,21 +109,21 @@
         <h2 id="result-title"></h2>
         <p id="result-detail"></p>
         <p id="result-best" class="result-best"></p>
-        <section id="delivery-report" class="delivery-report" aria-label="配送记录" hidden>
+        <section id="delivery-report" class="delivery-report" aria-label="配送记录" data-i18n-label="report" hidden>
           <dl class="delivery-totals">
-            <div><dt>累计送达</dt><dd id="result-delivered">0 单</dd></div>
-            <div><dt>收到差评</dt><dd id="result-ratings">0 条</dd></div>
+            <div><dt data-i18n="deliveredTotal">累计送达</dt><dd id="result-delivered">0 单</dd></div>
+            <div><dt data-i18n="ratings">收到差评</dt><dd id="result-ratings">0 条</dd></div>
           </dl>
-          <h3 id="missed-title" hidden>漏送订单</h3>
+          <h3 id="missed-title" data-i18n="missedOrders" hidden>漏送订单</h3>
           <ol id="missed-orders" aria-labelledby="missed-title" tabindex="0" hidden></ol>
         </section>
         <div class="dialog-actions">
           <button id="again" type="button" class="primary"></button>
-          <button id="home" type="button" class="secondary">回到首页</button>
+          <button id="home" type="button" class="secondary" data-i18n="home">回到首页</button>
         </div>
       </section>
     </div>
-    <div id="no-graphics" class="overlay" hidden><section class="dialog"><h2>街道加载失败</h2><p>请启用浏览器图形加速，再重新加载页面。</p><button type="button" id="reload" class="primary">重新加载</button></section></div>
+    <div id="no-graphics" class="overlay" hidden><section class="dialog"><h2 data-i18n="graphicsError">街道加载失败</h2><p data-i18n="graphicsHelp">请启用浏览器图形加速，再重新加载页面。</p><button type="button" id="reload" class="primary" data-i18n="reload">重新加载</button></section></div>
     <audio id="music" src="coast-loop.wav" preload="none" loop></audio>
   </main>
 </body>

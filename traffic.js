@@ -149,7 +149,7 @@ function stepTraffic(dt,previousDistance,previousX){
     r.spin-=dt*Math.abs(r.speed)/.315;
     if(!r.hit&&crossedCommuter(oldAt-previousDistance,r.at-total,oldX-previousX,r.x-game.x)){
       r.hit=true;
-      if(game.hurt===0)damageBike('撞到骑手了');
+      if(game.hurt===0)damageBike('hitRider');
       if(game.mode==='over')return;
     }
   }

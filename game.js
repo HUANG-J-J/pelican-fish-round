@@ -10,8 +10,8 @@ const ROAD_LIMIT=3.18;
 const MAX_STOCK=15;
 const MISS_LIMIT=3;
 const RIDE_NOTES={
-  slow:{after:7,text:'准时宝快超时了'},
-  fast:{after:8,text:'你就是车神！'}
+  slow:{after:7,label:'slowNote'},
+  fast:{after:8,label:'fastNote'}
 };
 const RIDE_NOTE_DURATION=3;
 const THROW_HEIGHT=1.38;
@@ -40,6 +40,12 @@ const SUPPLY_X=HAZARD_LANES[2];
 function getSetting(name,fallback){try{return localStorage.getItem(`fish-round-${name}`)??fallback}catch{return fallback}}
 function setSetting(name,value){try{localStorage.setItem(`fish-round-${name}`,String(value))}catch{}}
 
+let language=getSetting('language','zh-CN')==='en'?'en':'zh-CN';
+function t(key,...args){
+  const message=DELIVERY_COPY[key][language==='en'?1:0];
+  return typeof message==='function'?message(...args):message;
+}
+
 const game={
   mode:'menu', time:0, distance:0, x:0, targetX:0, speed:RUN_SPEED, throttle:RUN_SPEED, steer:0, brake:0, phase:0,
   stage:0, courseOffset:0, nextStage:null, missedOrders:[], rideBand:'', rideBandTime:0, dismissal:null,
@@ -55,6 +61,7 @@ let supplyGainMaterials;
 let throwMarks;
 let previousFrame=0,ready=false,sound=getSetting('sound','on')==='on',audioContext=null,swipe=null,lastHud='';
 let renderTier=mobileRendering?1:0,renderSamples=0,renderElapsed=0,fastWindows=0,riderShadow;
+let resultTitle='repairs',lastAnnouncement=null;
 
 function resize(){
   const width=canvas.clientWidth,height=canvas.clientHeight;
@@ -166,15 +173,33 @@ function boot(){
   supplies=SUPPLIES.map(at=>({at,model:supplyModel(scene,at),used:false}));
   resetTraffic();
   resize();window.addEventListener('resize',resize);
-  ready=true;byId('start').disabled=false;byId('start').textContent='开始送鱼';
-  updateSound();requestAnimationFrame(frame);
+  ready=true;byId('start').disabled=false;byId('start').textContent=t('start');
+  requestAnimationFrame(frame);
 }
 
 function updateSound(){
-  const button=byId('sound');
-  button.textContent=sound?'音效开':'音效关';
-  button.setAttribute('aria-pressed',String(sound));
-  button.setAttribute('aria-label',sound?'关闭音效和音乐':'打开音效和音乐');
+  byId('sound').setAttribute('aria-pressed',String(sound));
+}
+function toggleSound(){
+  sound=!sound;
+  setSetting('sound',sound?'on':'off');
+  updateSound();syncMusic();chime([502,720]);
+}
+
+function updateLanguage(){
+  document.documentElement.lang=language;
+  document.title=t('pageTitle');
+  document.querySelector('meta[name="description"]').content=t('pageDescription');
+  for(const node of document.querySelectorAll('[data-i18n]'))node.textContent=t(node.dataset.i18n);
+  for(const node of document.querySelectorAll('[data-i18n-label]'))node.setAttribute('aria-label',t(node.dataset.i18nLabel));
+  for(const node of document.querySelectorAll('[data-i18n-title]'))node.title=t(node.dataset.i18nTitle);
+  byId('language').lang=language==='en'?'zh-CN':'en';
+  byId('start').textContent=t(ready?'start':'loading');
+  if(!ready)return;
+  lastHud='';updateHud();
+  if(game.mode==='pause'||game.mode==='over')renderResult(game.mode);
+  if(lastAnnouncement)byId('status').textContent=t(...lastAnnouncement);
+  setRideNote(byId('ride-note').dataset.kind||'',true);
 }
 function syncMusic(){
   if(sound&&game.mode==='play'&&!document.hidden)music.play().catch(()=>{});
@@ -256,7 +281,7 @@ function resetRound(){
   resetStreetOrders();resetTraffic();
   setRideNote('');
   music.currentTime=0;
-  byId('status').textContent='';
+  announce();
 }
 function startRound(){
   if(!ready)return;
@@ -286,7 +311,7 @@ function advanceStreet(){
   if(recipients.every(receiver=>receiver.result==='fed'))game.score+=250;
   resetStreetOrders();
   saveBest();
-  announce(STREET_STYLES[game.stage].name);
+  announce('district',game.stage);
   chime([496,660,850]);
 }
 
@@ -298,9 +323,9 @@ function prepareNextStreet(){
   game.nextStage={index,road:createStageRoad(block,STREET_LENGTH)};
 }
 
-function damageBike(message){
+function damageBike(reason){
   game.health--;game.hurt=1.05;
-  burst(game.x,.47,-game.distance,0xe99666);announce(message);chime([218,130]);
+  burst(game.x,.47,-game.distance,0xe99666);announce(reason);chime([218,130]);
   if(game.health===0)crashRound();
 }
 
@@ -309,12 +334,12 @@ function saveBest(){
 }
 
 function showDeliveryReport(){
-  byId('result-delivered').textContent=game.delivered+' 单';
-  byId('result-ratings').textContent=game.missedOrders.length+' 条';
+  byId('result-delivered').textContent=t('orderCount',game.delivered);
+  byId('result-ratings').textContent=t('ratingsCount',game.missedOrders.length);
   const list=byId('missed-orders'),entries=document.createDocumentFragment();
   for(const {street,species,distance} of game.missedOrders){
     const item=document.createElement('li'),customer=document.createElement('span'),marker=document.createElement('small');
-    customer.textContent=STREET_STYLES[street].name+' · '+CUSTOMER_NAMES[species];
+    customer.textContent=t('district',street)+' · '+t('customer',species);
     marker.textContent=distance+' m';
     item.append(customer,marker);
     entries.append(item);
@@ -324,13 +349,20 @@ function showDeliveryReport(){
   list.hidden=byId('missed-title').hidden=game.missedOrders.length===0;
 }
 
-function crashRound(title='需要修车了'){
+function renderResult(mode){
+  const paused=mode==='pause';
+  byId('result-title').textContent=t(paused?'paused':resultTitle);
+  byId('result-detail').textContent=paused?t('pauseSummary',game.delivered):
+    t('rideSummary',Math.floor(game.courseOffset+game.distance),t('district',game.stage));
+  byId('result-best').textContent=paused?'':t('scoreSummary',game.score,game.best);
+  byId('again').textContent=t(paused?'resume':'retry');
+  if(!paused)showDeliveryReport();
+}
+
+function crashRound(title='repairs'){
+  resultTitle=title;
   saveBest();
-  byId('result-title').textContent=title;
-  byId('result-detail').textContent=`骑行 ${Math.floor(game.courseOffset+game.distance)} m · ${STREET_STYLES[game.stage].name}`;
-  byId('result-best').textContent=`${game.score} 分 · 纪录 ${game.best}`;
-  byId('again').textContent='重新骑行';
-  showDeliveryReport();
+  renderResult('over');
   updateHud();
   setMode('over');chime([252,170]);
 }
@@ -353,26 +385,27 @@ function stepDismissal(dt){
   game.phase+=travel*.83;
   game.brake=1-remaining**3;
   game.steer*=Math.exp(-dt*8);
-  if(elapsed===dismissal.duration)crashRound('你失去了工作');
+  if(elapsed===dismissal.duration)crashRound('jobLost');
 }
 function pauseRound(){
   if(game.mode==='pause'){setMode('play');updateHud();return}
   if(game.mode!=='play')return;
-  byId('result-title').textContent='骑行暂停';
-  byId('result-detail').textContent=`累计送达 ${game.delivered} 单`;
-  byId('result-best').textContent='';byId('again').textContent='继续骑行';
+  renderResult('pause');
   setMode('pause');
 }
 
-function announce(message){byId('status').textContent=message}
+function announce(key,...args){
+  lastAnnouncement=key?[key,...args]:null;
+  byId('status').textContent=key?t(key,...args):'';
+}
 
 function pace(){return Math.max(2.3,game.speed-(game.hurt>0?1.9:0))}
 
-function setRideNote(kind){
+function setRideNote(kind,refresh=false){
   const note=byId('ride-note');
-  if((note.dataset.kind||'')===kind)return;
+  if(!refresh&&(note.dataset.kind||'')===kind)return;
   note.dataset.kind=kind;
-  note.textContent=RIDE_NOTES[kind]?.text??'';
+  note.textContent=kind?t(RIDE_NOTES[kind].label):'';
 }
 
 function updateRideNote(dt,speed){
@@ -437,7 +470,7 @@ function aimedCatch(path){
 function updateHud(){
   const target=aimedCatch(throwPath());
   const progress=Math.min(100,Math.floor(game.distance/STREET_LENGTH*100));
-  const district=STREET_STYLES[game.stage].name;
+  const district=t('district',game.stage);
   const speed=Math.round(pace()*3.6);
   const braking=game.brake>.18;
   const misses=game.missedOrders.length;
@@ -449,7 +482,7 @@ function updateHud(){
   byId('stock').textContent=game.fish;
   byId('stock').dataset.empty=String(game.fish===0);
   byId('health').textContent='●'.repeat(game.health)+'○'.repeat(3-game.health);
-  byId('health').setAttribute('aria-label',`剩余车况 ${game.health} 格`);
+  byId('health').setAttribute('aria-label',t('healthStatus',game.health));
   byId('district').textContent=district;
   byId('speed').textContent=speed;
   byId('speedometer').dataset.braking=String(braking);
@@ -475,7 +508,7 @@ function placeOnCoast(model,x,y,z){
 
 function throwFish(){
   if(game.mode!=='play'||game.cooldown>0)return;
-  if(game.fish===0){announce('鱼用完了，骑过蓝色鱼箱补充');chime([184]);return}
+  if(game.fish===0){announce('noFish');chime([184]);return}
   const path=throwPath();
   const fish=fishPrototype.clone();scene.add(fish);fish.castShadow=true;
   placeOnCoast(fish,path.startX,THROW_HEIGHT,path.startZ);
@@ -519,7 +552,7 @@ function updateShots(dt){
         receiver.restHeight=path.curbY;
         placeOnCoast(shot.mesh,CATCH_X,path.curbY,path.curbZ);
       }
-      announce(`${CUSTOMER_NAMES[receiver.species]}${direct?'直接接住，加 150 分':'收到鱼，加 50 分'}`);
+      announce('caught',receiver.species,direct);
       burst(CATCH_X,path.curbY,path.curbZ,direct?0xffd181:0x9be7ba);
       chime(direct?[640,860,1120]:[520,760]);
       continue;
@@ -533,7 +566,7 @@ function updateShots(dt){
     if(nextAge<shot.endTime){flying.push(shot);continue}
     scene.remove(shot.mesh);
     burst(x,y,z,0xe0ba94);
-    announce('鱼落空了');chime([292]);
+    announce('throwMiss');chime([292]);
   }
   game.shots=flying;
 }
@@ -582,7 +615,7 @@ function step(dt){
       Math.abs(game.x-obstacle.x)>obstacle.halfWidth)continue;
     if(game.hurt>0)continue;
     obstacle.used=true;
-    damageBike('撞到路障了');
+    damageBike('hitObstacle');
     if(game.mode==='over')return;
   }
   stepTraffic(dt,game.courseOffset+oldDistance,oldX);
@@ -593,7 +626,7 @@ function step(dt){
     supply.used=true;supply.model.visible=false;game.fish+=added;
     supplyGain.material=supplyGainMaterials[added-1];
     game.supplyPose=.88;
-    burst(game.x,.68,-supply.at,0x96efd5);announce(`补充了 ${added} 条鱼`);chime([525,680,970]);
+    burst(game.x,.68,-supply.at,0x96efd5);announce('restock',added);chime([525,680,970]);
   }
   for(const receiver of recipients){
     receiver.reaction=Math.max(0,receiver.reaction-dt);
@@ -609,7 +642,7 @@ function step(dt){
     game.missedOrders.push({street:game.stage,species:receiver.species,distance:game.courseOffset+receiver.at});
     const misses=game.missedOrders.length;
     if(misses>=MISS_LIMIT){startDismissal();return}
-    announce('漏单 '+misses+' / '+MISS_LIMIT);chime([302,240]);
+    announce('missedCount',misses,MISS_LIMIT);chime([302,240]);
   }
   if(game.distance>=STREET_LENGTH-150)prepareNextStreet();
   if(game.distance>=STREET_LENGTH)advanceStreet();
@@ -765,7 +798,11 @@ function frame(now){
 byId('start').onclick=startRound;byId('pause').onclick=pauseRound;
 byId('home').onclick=showHome;byId('again').onclick=()=>game.mode==='pause'?pauseRound():startRound();
 byId('reload').onclick=()=>location.reload();
-byId('sound').onclick=()=>{sound=!sound;setSetting('sound',sound?'on':'off');updateSound();syncMusic();chime([502,720])};
+byId('sound').onclick=toggleSound;
+byId('language').onclick=()=>{
+  language=language==='en'?'zh-CN':'en';
+  setSetting('language',language);updateLanguage();
+};
 byId('throw-fish').onclick=()=>throwFish();
 
 const MOVES={ArrowLeft:-1,KeyA:-1,ArrowRight:1,KeyD:1};
@@ -809,6 +846,7 @@ for(const button of driveButtons){
 
 window.addEventListener('keydown',event=>{
   if(event.altKey||event.ctrlKey||event.metaKey||event.repeat||!ready)return;
+  if(event.code==='KeyM'){toggleSound();return}
   if((event.code==='KeyP'||event.code==='Escape')&&(game.mode==='play'||game.mode==='pause')){
     event.preventDefault();pauseRound();return;
   }
@@ -868,4 +906,4 @@ document.addEventListener('visibilitychange',()=>{
   previousFrame=0;
 });
 
-try{boot()}catch(error){console.error(error);byId('no-graphics').hidden=false}
+try{updateLanguage();updateSound();boot()}catch(error){console.error(error);byId('no-graphics').hidden=false}

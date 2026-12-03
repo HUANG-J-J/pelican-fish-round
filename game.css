@@ -30,6 +30,10 @@ button, kbd { white-space: nowrap }
 .utilities, .hud { display: flex; gap: 8px; align-items: center }
 .tool { pointer-events: auto; min-height: 40px; border-radius: 9px; font-size: .875rem; font-weight: 750; padding: 0 12px }
 .tool:hover { background: #245251 }
+.icon-tool { display: grid; place-items: center; width: 35px; min-height: 34px; padding: 0; border-radius: 10px }
+.icon-tool svg { display: block; width: 18px; height: 18px }
+.language-toggle { width: 42px; font-size: 12px; font-weight: 800 }
+#sound[aria-pressed="true"] .sound-off, #sound[aria-pressed="false"] .sound-on { display: none }
 .hud { padding: 8px 13px; border-radius: 10px; gap: 17px; position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap }
 .stat { display: grid; gap: 2px; min-width: 3ch; text-align: center }
 .stat span { color: #c9e4da; font-size: .75rem; font-weight: 750; letter-spacing: .08em }
@@ -64,10 +68,10 @@ button, kbd { white-space: nowrap }
 .arcade-brand strong { display: block; font-size: 21px; font-weight: 950; letter-spacing: .09em }
 .arcade-brand small, .wordmark { font-family: Consolas, "Courier New", monospace; font-weight: 800 }
 .arcade-brand small { display: block; color: #60817a; font-size: 8px; letter-spacing: .19em }
-.game:has(.menu:not([hidden])) #sound {
+.game:has(.menu:not([hidden])) .icon-tool {
   background: #fffcf3; color: #224b47; border-color: #c3ccbd; box-shadow: none;
 }
-.game:has(.menu:not([hidden])) #sound:hover { background: #e7ecdc }
+.game:has(.menu:not([hidden])) .icon-tool:hover { background: #e7ecdc }
 .menu {
   position: absolute; inset: 0; display: flex; align-items: center; padding: 3% 5.4%;
   color: #fff9df; background: linear-gradient(90deg,#143e47f0,#17444bce 24%,#18485166 44%,transparent 64%);
@@ -80,6 +84,10 @@ button, kbd { white-space: nowrap }
   letter-spacing: -.1em; transform: skew(-5deg); transform-origin: left; text-shadow: 0 4px #133a3a83; white-space: nowrap;
 }
 .cover h1 span { color: #ffca79 }
+.cover h1 .title-main { color: inherit }
+html[lang="en"] .cover .wordmark { display: none }
+html[lang="en"] .cover h1 { font-size: clamp(44px, 6.6vw, 98px); line-height: .96; letter-spacing: -.075em; white-space: normal }
+html[lang="en"] .cover h1 span { display: block }
 .orders-rule { margin: 0 0 17px; color: #f8dfb4; font-size: .9rem; font-weight: 650 }
 .cover #start {
   display: inline-flex; align-items: center; justify-content: center; gap: 10px;
@@ -198,6 +206,7 @@ kbd { display: inline-flex; justify-content: center; align-items: center; min-wi
   .arcade-brand small { font-size: 7px }
   .menu { align-items: flex-start; padding: 20px 18px; background: linear-gradient(180deg,#133c48f2,#154450db 22%,#16454c71 43%,transparent 62%) }
   .cover h1 { margin: 1px 0 6px; font-size: clamp(46px, 14vw, 75px) }
+  html[lang="en"] .cover h1 { font-size: clamp(36px, 10.9vw, 64px) }
   .orders-rule { margin-bottom: 11px; font-size: .8rem }
   .social-link { right: 10px; bottom: 10px }
 }
@@ -208,7 +217,10 @@ kbd { display: inline-flex; justify-content: center; align-items: center; min-wi
   .fish-mark::before { border-width: 5px; left: -4px }
   .fish-mark::after { top: 3px }
   .tool { min-height: 34px; font-size: .78rem; padding: 0 6px }
+  .icon-tool { padding: 0 }
+  .icon-tool svg { width: 16px; height: 16px }
   .utilities { gap: 4px }
+  .topbar:has(#hud:not([hidden])) .ride-brand { display: none }
   .hud { position: static; transform: none; padding: 6px 7px; gap: 7px }
   .stat span { font-size: .67rem; letter-spacing: normal }
   .stat strong { font-size: .88rem }
@@ -225,13 +237,20 @@ kbd { display: inline-flex; justify-content: center; align-items: center; min-wi
   .brandmark { width: 30px; height: 30px; border-radius: 9px; font-size: 31px }
   .arcade-brand strong { font-size: 14px }
   .cover h1 { font-size: clamp(3rem, 13vh, 4.75rem) }
+  html[lang="en"] .cover h1 { font-size: clamp(32px, 11vh, 56px) }
   .orders-rule { margin-bottom: 8px }
   .controls-help { margin-top: 8px }
   .controls { bottom: 8px }
   .steering { grid-template-columns: repeat(4, 44px); grid-template-areas: "left accelerate brake right" }
 }
-@media (max-width: 440px) {
-  .topbar:has(#hud:not([hidden])) .brand { display: none }
+@media (max-height: 330px) and (orientation: landscape) {
+  .game:has(.menu:not([hidden])) .stage {
+    height: calc(100dvh - var(--arcade-header) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px);
+  }
+  .menu { padding-block: 6px }
+  html[lang="en"] .cover h1 span { display: inline }
+  html[lang="en"] .cover h1 span + span { margin-inline-start: .18em }
+  .controls-help { max-width: max(100px, calc(100vw - 230px)); font-size: .75rem }
 }
 @media (max-width: 350px) {
   .brand .fish-mark { display: none }
