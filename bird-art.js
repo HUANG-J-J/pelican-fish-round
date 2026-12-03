@@ -194,7 +194,6 @@ function makeRider(){
      egg(p,s*.371,.052,-.182,.038,.054,.055,bird.iris,20);
      egg(p,s*.4,.051,-.195,.015,.041,.035,0x15272b,16);
      egg(p,s*.412,.07,-.208,.012,.014,.013,0xfffcf1,12);
-     rod(p,[s*.29,.13,-.22],[s*.34,-.12,.12],.023,bird.brim)
    }
    const cap=mesh(p,G('helmet',()=>new T.SphereGeometry(1,32,14,0,TAU,0,1.51)),bird.cap,0,.07,.02);cap.scale.set(.38,.312,.411);
    egg(p,0,.133,-.264,.331,.044,.199,bird.brim,24);

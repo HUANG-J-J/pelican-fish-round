@@ -62,7 +62,6 @@ let throwMarks;
 let previousFrame=0,ready=false,sound=getSetting('sound','on')==='on',audioContext=null,swipe=null,lastHud='';
 let renderTier=mobileRendering?1:0,renderSamples=0,renderElapsed=0,fastWindows=0,riderShadow;
 let resultTitle='repairs',lastAnnouncement=null;
-let previewTime=0;
 
 function resize(){
   const width=canvas.clientWidth,height=canvas.clientHeight;
@@ -76,10 +75,7 @@ function resize(){
   renderer.shadowMap.enabled=mappedShadows;
   sun.castShadow=mappedShadows;
   camera.aspect=width/height;
-  if(game.mode==='menu'){
-    const portrait=camera.aspect<.95;
-    camera.setViewOffset(width,height,-width*(portrait?.055:.22),portrait?-height*.17:0,width,height);
-  }else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
 }
 
 function sampleRenderInterval(elapsed){
@@ -294,7 +290,6 @@ function startRound(){
 }
 function showHome(){
   saveBest();
-  previewTime=0;
   resetRound();setMode('menu');
 }
 
@@ -703,28 +698,21 @@ function draw(){
   }
   if(game.hurt>0)rider.root.rotation.z+=Math.sin(game.hurt*30)*game.hurt*.12;
 
-  const fov=menu?(portrait?43:35):(portrait?63:52);
+  const fov=portrait?63:52;
   if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix()}
-  if(menu){
-    const angle=1.67+Math.sin(previewTime*.48)*.61;
-    const radius=portrait?7.6:5.9;
-    camera.position.set(rider.root.position.x-Math.sin(angle)*radius,portrait?3.3:2.85,z+Math.cos(angle)*radius);
-    watch.set(rider.root.position.x,1.31,z-.08);
-  }else{
-    const halfFov=Math.tan(camera.fov*PI/360);
-    const back=portrait?Math.max(18,7.10/(camera.aspect*halfFov)-1):13.1;
-    const lateral=back*(portrait ? .25 : .44);
-    const height=back*(portrait?.65:.75);
-    const anchorX=(portrait?-.06:.34)+game.x*(portrait?.125:.39);
-    const eyeX=coastCenter(game.distance-back)+anchorX-lateral;
-    const aimX=center+anchorX;
-    const groundDistance=Math.hypot(back,aimX-eyeX);
-    const pitch=Math.atan2(1.37-height,groundDistance)+Math.atan(.17*halfFov);
-    const ahead=(back+12)/back;
-    const bendAhead=coastCenter(game.distance+12)-center-coastSlope(game.distance)*12;
-    camera.position.set(eyeX,height,z+back);
-    watch.set(eyeX+(aimX-eyeX)*ahead+bendAhead*.64,height+Math.tan(pitch)*groundDistance*ahead,z-12);
-  }
+  const halfFov=Math.tan(camera.fov*PI/360);
+  const back=portrait?Math.max(18,7.10/(camera.aspect*halfFov)-1):13.1;
+  const lateral=back*(portrait ? .25 : .44);
+  const height=back*(portrait?.65:.75);
+  const anchorX=(portrait?-.06:.34)+game.x*(portrait?.125:.39);
+  const eyeX=coastCenter(game.distance-back)+anchorX-lateral;
+  const aimX=center+anchorX;
+  const groundDistance=Math.hypot(back,aimX-eyeX);
+  const pitch=Math.atan2(1.37-height,groundDistance)+Math.atan(.17*halfFov);
+  const ahead=(back+12)/back;
+  const bendAhead=coastCenter(game.distance+12)-center-coastSlope(game.distance)*12;
+  camera.position.set(eyeX,height,z+back);
+  watch.set(eyeX+(aimX-eyeX)*ahead+bendAhead*.64,height+Math.tan(pitch)*groundDistance*ahead,z-12);
   camera.lookAt(watch);
   if(!mobileRendering){
     sun.position.set(center-12,17,z+4);sun.target.position.set(center,0,z-12);
@@ -801,7 +789,6 @@ function frame(now){
   const elapsed=previousFrame?Math.max(0,(now-previousFrame)/1000):0;
   const dt=Math.min(elapsed,.12);
   previousFrame=now;game.time+=dt;
-  if(game.mode==='menu'&&!reducedMotion.matches)previewTime+=dt;
   if(game.mode==='menu'||game.mode==='play')sampleRenderInterval(elapsed);
   if(game.mode==='play'){
     // Keep collision checks small even if a rendered frame is late.
