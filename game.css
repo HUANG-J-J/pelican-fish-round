@@ -16,6 +16,7 @@ button:focus-visible { outline: 3px solid #ffdc7d; outline-offset: 4px }
 button:disabled { cursor: wait; opacity: .65 }
 button, kbd { white-space: nowrap }
 .game { width: 100%; height: 100vh; height: 100dvh; min-height: 280px; overflow: hidden; position: relative; isolation: isolate; background: #437779 }
+.stage { position: absolute; inset: 0 }
 #world { display: block; width: 100%; height: 100%; outline: none; touch-action: none }
 .topbar {
   position: absolute; z-index: 3; inset: max(18px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) auto max(24px, env(safe-area-inset-left));
@@ -36,19 +37,75 @@ button, kbd { white-space: nowrap }
 #score { min-width: 4ch }
 #stock[data-empty="true"] { color: #ffad90 }
 .condition strong { color: #ffad90; font-size: .9rem; letter-spacing: .12em }
-.menu { position: absolute; inset: 0; display: flex; align-items: center; padding: 80px 7% 50px; background: linear-gradient(90deg,#102f34f3,#14383feb 22%,#14383f79 44%,transparent 71%); pointer-events: none }
-.cover { max-width: min(39rem, 62vw); margin-top: 22px }
-.cover h1 { margin: 0 0 14px; font-size: clamp(3.9rem, 9.2vw, 8.6rem); font-weight: 950; line-height: .98; letter-spacing: -.095em; transform: skew(-6deg); transform-origin: left; text-shadow: 0 5px #102e35a3; white-space: nowrap }
-.cover h1 span { color: #ffd089 }
+.game:has(.menu:not([hidden])) {
+  --arcade-width: min(1320px, 94vw);
+  --arcade-header: 84px;
+  background: #f6f4e9 radial-gradient(#597b6119 .8px, transparent 1px) 0 0 / 7px 7px;
+  overflow: auto;
+}
+.game:has(.menu:not([hidden])) .topbar {
+  position: relative; inset: auto; width: var(--arcade-width); margin: 0 auto;
+  min-height: calc(var(--arcade-header) + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top);
+}
+.game:has(.menu:not([hidden])) .stage {
+  position: relative; width: var(--arcade-width); margin: 0 auto 16px;
+  aspect-ratio: 2.08; min-height: 270px;
+  max-height: calc(100dvh - var(--arcade-header) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px);
+  overflow: hidden; border: 1px solid #45716a; border-radius: 20px;
+  background: #afcbc5; box-shadow: 0 6px 0 #243b331c;
+}
+.arcade-brand { display: none; align-items: center; gap: 12px; color: #193f41 }
+.game:has(.menu:not([hidden])) .ride-brand { display: none }
+.game:has(.menu:not([hidden])) .arcade-brand { display: flex }
+.brandmark {
+  display: grid; place-items: center; width: 43px; height: 43px; border-radius: 13px;
+  background: #1e5551; color: #ffcf89; font: bold 43px/.5 Georgia, serif; transform: rotate(-5deg);
+}
+.arcade-brand strong { display: block; font-size: 21px; font-weight: 950; letter-spacing: .09em }
+.arcade-brand small, .wordmark { font-family: Consolas, "Courier New", monospace; font-weight: 800 }
+.arcade-brand small { display: block; color: #60817a; font-size: 8px; letter-spacing: .19em }
+.game:has(.menu:not([hidden])) #sound {
+  background: #fffcf3; color: #224b47; border-color: #c3ccbd; box-shadow: none;
+}
+.game:has(.menu:not([hidden])) #sound:hover { background: #e7ecdc }
+.menu {
+  position: absolute; inset: 0; display: flex; align-items: center; padding: 3% 5.4%;
+  color: #fff9df; background: linear-gradient(90deg,#143e47f0,#17444bce 24%,#18485166 44%,transparent 64%);
+  pointer-events: none;
+}
+.cover { min-width: 0 }
+.wordmark { color: #fee2a8; font-size: clamp(10px, 1.06vw, 15px); letter-spacing: .23em }
+.cover h1 {
+  margin: 2px 0 10px; font-size: clamp(58px, 7.9vw, 114px); font-weight: 1000; line-height: 1.13;
+  letter-spacing: -.1em; transform: skew(-5deg); transform-origin: left; text-shadow: 0 4px #133a3a83; white-space: nowrap;
+}
+.cover h1 span { color: #ffca79 }
+.orders-rule { margin: 0 0 17px; color: #f8dfb4; font-size: .9rem; font-weight: 650 }
+.cover #start {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  border-radius: 12px; border-color: #ffe0a3; background: #ff9e60; color: #263d36; box-shadow: 0 4px 0 #884d31;
+}
+.cover #start:hover:not(:disabled) { background: #ffb77d }
+.cover #start:not(:disabled)::before { content: ""; border: 6px solid transparent; border-right: 0; border-left: 9px solid currentColor }
+.controls-help { width: fit-content; margin-top: 12px; color: #e4edd3; font-size: .82rem; font-weight: 700; pointer-events: auto }
+.controls-help summary { width: fit-content; cursor: pointer }
+.controls-help summary:focus-visible, .social-link:focus-visible { outline: 2px solid #ffb557; outline-offset: 3px }
+.social-link {
+  position: absolute; right: 14px; bottom: 14px; display: inline-flex; align-items: center;
+  gap: 7px; min-height: 44px; padding: 7px 11px; border: 1px solid #e6f4dd66; border-radius: 9px;
+  background: #173f46ed; color: #fff0cc; font-size: .8rem; font-weight: 750; text-decoration: none; pointer-events: auto;
+}
+.social-link:hover { background: #23545a; color: #fff }
+.social-mark { font: 17px/1 "Cambria Math", "Segoe UI Symbol", serif }
 .primary, .secondary { min-height: 46px; border-radius: 9px; padding: 9px 24px; font-weight: 850; pointer-events: auto }
 .primary { color: #24383b; background: #ffae76; border: 1px solid #ffe9a9; box-shadow: 0 4px 0 #87513e; font-size: 1.08rem }
 .primary:hover { background: #ffc794 }
 .primary:active { transform: translateY(2px); box-shadow: 0 2px 0 #87513e }
 .secondary { border: 1px solid #779489; background: #e9efdc; color: #234740 }
 .secondary:hover { background: #dbe7cc }
-.intro-keys { font-size: .9rem; margin-top: 23px; display: flex; flex-wrap: wrap; gap: 9px 14px; color: #e4edd3; font-weight: 700 }
+.intro-keys { margin-top: 7px; display: flex; flex-wrap: wrap; gap: 5px 12px }
 kbd { display: inline-flex; justify-content: center; align-items: center; min-width: 21px; min-height: 21px; padding: 0 3px; border: 1px solid #d7eee180; border-radius: 4px; color: #ffe6a5; font: 750 .8rem monospace }
-.intro-touch { display: none; font-size: .87rem; line-height: 1.5; margin-top: 16px; color: #e4edd3 }
+.intro-touch { display: none; margin-top: 7px; line-height: 1.5 }
 .route { position: absolute; top: 82px; left: 50%; transform: translateX(-50%); border-radius: 8px; padding: 5px 9px 7px; min-width: 135px; text-align: center; font-size: .875rem; font-weight: 750; pointer-events: none }
 .route-line { display: flex; align-items: center; gap: 10px; white-space: nowrap }
 #speedometer { border-inline-start: 1px solid #d7eee15c; padding-inline-start: 8px; color: var(--mint); font-variant-numeric: tabular-nums }
@@ -128,6 +185,22 @@ kbd { display: inline-flex; justify-content: center; align-items: center; min-wi
   .steering { grid-template-columns: repeat(3, 44px); grid-template-areas: ". accelerate ." "left brake right" }
   .intro-touch { display: block }
 }
+@media (max-width: 850px) {
+  .game:has(.menu:not([hidden])) { --arcade-header: 66px }
+  .game:has(.menu:not([hidden])) .stage { border-radius: 15px }
+}
+@media (max-width: 650px) and (orientation: portrait) {
+  .game:has(.menu:not([hidden])) { --arcade-header: 61px }
+  .game:has(.menu:not([hidden])) .stage { aspect-ratio: .67; min-height: 315px }
+  .arcade-brand { gap: 8px }
+  .brandmark { width: 34px; height: 34px; border-radius: 10px; font-size: 35px }
+  .arcade-brand strong { font-size: 17px }
+  .arcade-brand small { font-size: 7px }
+  .menu { align-items: flex-start; padding: 20px 18px; background: linear-gradient(180deg,#133c48f2,#154450db 22%,#16454c71 43%,transparent 62%) }
+  .cover h1 { margin: 1px 0 6px; font-size: clamp(46px, 14vw, 75px) }
+  .orders-rule { margin-bottom: 11px; font-size: .8rem }
+  .social-link { right: 10px; bottom: 10px }
+}
 @media (max-width: 600px) {
   .topbar { inset: max(11px, env(safe-area-inset-top)) 10px auto; gap: 5px }
   .brand { gap: 6px; padding: 7px 8px; font-size: .875rem }
@@ -141,19 +214,19 @@ kbd { display: inline-flex; justify-content: center; align-items: center; min-wi
   .stat strong { font-size: .88rem }
   .condition strong { font-size: .76rem; letter-spacing: normal }
   .route { top: 63px }
-  .menu { align-items: flex-start; padding: clamp(106px, 20vh, 170px) 7% 24px; background: linear-gradient(180deg,#14363ae8,#14363ab8 30%,#14363a26 62%,transparent 78%) }
-  .cover { margin: 0; max-width: 100% }
-  .cover h1 { font-size: clamp(3.35rem, 14.3vw, 5.6rem) }
   .controls { gap: 7px }
   .throw { min-width: 64px; padding: 6px 9px; gap: 5px }
 }
 @media (max-height: 460px) and (orientation: landscape) {
   .topbar { top: 9px }
   .route { top: 59px }
-  .menu { align-items: center; padding-top: 58px; padding-bottom: 20px }
-  .cover { margin-top: 0 }
-  .cover h1 { font-size: clamp(3rem, 14vh, 4.75rem) }
-  .intro-keys, .intro-touch { margin-top: 10px }
+  .game:has(.menu:not([hidden])) { --arcade-header: 45px }
+  .game:has(.menu:not([hidden])) .stage { min-height: 0 }
+  .brandmark { width: 30px; height: 30px; border-radius: 9px; font-size: 31px }
+  .arcade-brand strong { font-size: 14px }
+  .cover h1 { font-size: clamp(3rem, 13vh, 4.75rem) }
+  .orders-rule { margin-bottom: 8px }
+  .controls-help { margin-top: 8px }
   .controls { bottom: 8px }
   .steering { grid-template-columns: repeat(4, 44px); grid-template-areas: "left accelerate brake right" }
 }
@@ -165,7 +238,6 @@ kbd { display: inline-flex; justify-content: center; align-items: center; min-wi
   .hud { gap: 5px }
 }
 
-.orders-rule { margin: 0 0 14px; color: #f8dfb4; font-size: .9rem }
 .miss-stat { color: #f2dfb9; font-size: .78rem }
 #misses { font-variant-numeric: tabular-nums }
 #misses[data-count="1"] { color: #ffcf7a }

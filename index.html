@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#183e42">
+  <meta name="theme-color" content="#f6f4e9">
   <meta name="description" content="沿海骑过七种街景，为路边的动物送鱼。">
   <title>鹈鹕外卖</title>
   <link rel="icon" href="data:,">
@@ -30,10 +30,12 @@
 </head>
 <body>
   <main class="game" aria-label="鹈鹕外卖">
-    <canvas id="world" aria-label="鹈鹕外卖的三维街道" tabindex="-1"></canvas>
-
     <header class="topbar">
-      <div class="brand"><span class="fish-mark" aria-hidden="true"></span><strong>鹈鹕外卖</strong></div>
+      <div class="brand ride-brand"><span class="fish-mark" aria-hidden="true"></span><strong>鹈鹕外卖</strong></div>
+      <div class="arcade-brand">
+        <span class="brandmark" aria-hidden="true">≈</span>
+        <div><strong>海风街机</strong><small lang="en">SEABREEZE ARCADE</small></div>
+      </div>
       <div id="hud" class="hud" hidden>
         <div class="stat"><span>已送</span><strong id="delivered">0</strong></div>
         <div class="stat"><span>余鱼</span><strong id="stock">0</strong></div>
@@ -46,14 +48,24 @@
       </div>
     </header>
 
-    <div id="menu" class="menu">
-      <section class="cover">
-        <h1>鹈鹕<span>外卖</span></h1>
-        <p class="orders-rule">累计漏送 3 单就丢工作</p>
-        <button id="start" type="button" class="primary" disabled>街道加载中</button>
-        <div class="intro-keys"><span><kbd>A</kbd> <kbd>D</kbd> 转向</span><span><kbd>W</kbd> 加速 <kbd>S</kbd> 刹车</span><span><kbd>E</kbd> 投鱼</span></div>
-        <div class="intro-touch">点画面投鱼 · 长按控车</div>
-      </section>
+    <div class="stage">
+      <canvas id="world" aria-label="鹈鹕外卖的三维街道" tabindex="-1"></canvas>
+      <div id="menu" class="menu">
+        <section class="cover">
+          <div class="wordmark" lang="en">PELICAN FISH ROUND</div>
+          <h1>鹈鹕<span>外卖</span></h1>
+          <p class="orders-rule">累计漏送 3 单就丢工作</p>
+          <button id="start" type="button" class="primary" disabled>街道加载中</button>
+          <details class="controls-help">
+            <summary>操作</summary>
+            <div class="intro-keys"><span><kbd>A</kbd> <kbd>D</kbd> 转向</span><span><kbd>W</kbd> 加速 <kbd>S</kbd> 刹车</span><span><kbd>E</kbd> 投鱼</span></div>
+            <div class="intro-touch">点画面投鱼 · 长按控车</div>
+          </details>
+        </section>
+        <a class="social-link" href="https://x.com/JJBondBuilds" target="_blank" rel="noopener noreferrer" aria-label="X 上的 @JJBondBuilds">
+          <span class="social-mark" aria-hidden="true">𝕏</span><span>@JJBondBuilds</span>
+        </a>
+      </div>
     </div>
 
     <div id="route" class="route" hidden>

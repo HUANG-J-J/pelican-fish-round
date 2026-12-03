@@ -191,17 +191,19 @@ function chime(notes){
 }
 
 function setMode(mode){
+  const menu=mode==='menu',wasMenu=game.mode==='menu';
   game.mode=mode;
   clearDriveInput();
   renderSamples=0;renderElapsed=0;fastWindows=0;
   const playing=mode==='play';
   const modal=mode==='pause'||mode==='over';
-  byId('menu').hidden=mode!=='menu';byId('hud').hidden=mode==='menu';
-  byId('route').hidden=mode==='menu';byId('controls').hidden=!playing;
+  byId('menu').hidden=!menu;byId('hud').hidden=menu;
+  byId('route').hidden=menu;byId('controls').hidden=!playing;
   byId('pause').hidden=!playing;byId('overlay').hidden=!modal;
   byId('dismissal').hidden=mode!=='dismissal';
   byId('delivery-report').hidden=mode!=='over';
   byId('ride-note').hidden=!playing;
+  if(menu!==wasMenu)resize();
   if(playing)canvas.focus({preventScroll:true});
   else if(modal)byId('again').focus({preventScroll:true});
   else if(mode==='dismissal')byId('dismissal-card').focus({preventScroll:true});
