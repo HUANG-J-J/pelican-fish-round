@@ -323,7 +323,6 @@ function advanceStreet(){
   if(recipients.every(receiver=>receiver.result==='fed'))game.score+=250;
   resetStreetOrders();
   saveBest();
-  announce('district',game.stage);
   chime([496,660,850]);
 }
 
@@ -358,7 +357,7 @@ function showDeliveryReport(){
   const list=byId('missed-orders'),entries=document.createDocumentFragment();
   for(const {street,species,distance} of game.missedOrders){
     const item=document.createElement('li'),customer=document.createElement('span'),marker=document.createElement('small');
-    customer.textContent=t('district',street)+' · '+t('customer',species);
+    customer.textContent=t('customer',species);
     marker.textContent=distance+' m';
     item.append(customer,marker);
     entries.append(item);
@@ -372,7 +371,7 @@ function renderResult(mode){
   const paused=mode==='pause';
   byId('result-title').textContent=t(paused?'paused':resultTitle);
   byId('result-detail').textContent=paused?t('pauseSummary',game.delivered):
-    t('rideSummary',Math.floor(game.courseOffset+game.distance),t('district',game.stage));
+    t('rideSummary',Math.floor(game.courseOffset+game.distance));
   byId('result-best').textContent=paused?'':t('scoreSummary',game.score,game.best);
   byId('again').textContent=t(paused?'resume':'retry');
   if(!paused)showDeliveryReport();
@@ -489,11 +488,10 @@ function aimedCatch(path){
 function updateHud(){
   const target=aimedCatch(throwPath());
   const progress=Math.min(100,Math.floor(game.distance/STREET_LENGTH*100));
-  const district=t('district',game.stage);
   const speed=Math.round(pace()*3.6);
   const braking=game.brake>.18;
   const misses=game.missedOrders.length;
-  const key=[game.delivered,game.fish,game.health,game.score,progress,district,target?.at,misses,game.cooldown<=0,speed,braking].join(':');
+  const key=[game.delivered,game.fish,game.health,game.score,progress,target?.at,misses,game.cooldown<=0,speed,braking].join(':');
   if(lastHud===key)return;
   lastHud=key;
   byId('delivered').textContent=game.delivered;
@@ -502,7 +500,6 @@ function updateHud(){
   byId('stock').dataset.empty=String(game.fish===0);
   byId('health').textContent='●'.repeat(game.health)+'○'.repeat(3-game.health);
   byId('health').setAttribute('aria-label',t('healthStatus',game.health));
-  byId('district').textContent=district;
   byId('speed').textContent=speed;
   byId('speedometer').dataset.braking=String(braking);
   byId('route-fill').style.width=`${progress}%`;byId('route-progress').setAttribute('aria-valuenow',`${progress}`);

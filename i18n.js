@@ -1,8 +1,3 @@
-const DISTRICT_NAMES_EN = [
-  'Suzhou Gardens', 'Beijing Hutongs', 'Japanese Town', 'Medieval England',
-  'Seoul', 'New York', 'Soviet District'
-];
-
 const CUSTOMER_NAMES_EN = {
   cat: 'Cat', penguin: 'Penguin', otter: 'Otter',
   seal: 'Seal', raccoon: 'Raccoon', fox: 'Fox'
@@ -66,12 +61,11 @@ const DELIVERY_COPY = {
   throwMiss: ['鱼落空了', 'The fish missed'],
   hitObstacle: ['撞到路障了', 'You hit an obstacle'],
   hitRider: ['撞到骑手了', 'You hit another rider'],
-  district: [index => STREET_STYLES[index].name, index => DISTRICT_NAMES_EN[index]],
   customer: [species => CUSTOMER_NAMES[species], species => CUSTOMER_NAMES_EN[species]],
   orderCount: [count => `${count} 单`, count => String(count)],
   ratingsCount: [count => `${count} 条`, count => String(count)],
   pauseSummary: [count => `累计送达 ${count} 单`, count => `Delivered ${count}`],
-  rideSummary: [(distance, district) => `骑行 ${distance} m · ${district}`, (distance, district) => `Distance ${distance} m · ${district}`],
+  rideSummary: [distance => `骑行 ${distance} m`, distance => `Distance ${distance} m`],
   scoreSummary: [(score, best) => `${score} 分 · 纪录 ${best}`, (score, best) => `Score ${score} · Best ${best}`],
   healthStatus: [health => `剩余车况 ${health} 格`, health => `Bike condition: ${health} of 3`],
   caught: [
