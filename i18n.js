@@ -36,6 +36,7 @@ const DELIVERY_COPY = {
   stock: ['余鱼', 'Fish'],
   health: ['车况', 'Bike'],
   score: ['分数', 'Score'],
+  bestScore: ['最高分', 'Best score'],
   missed: ['漏单', 'Missed'],
   speed: ['当前时速', 'Current speed'],
   progress: ['路线进度', 'Route progress'],

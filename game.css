@@ -28,6 +28,8 @@ button, kbd { white-space: nowrap }
 .fish-mark::before { content: ""; position: absolute; border: 6px solid transparent; border-left-color: #ffd187; left: -5px; top: 0 }
 .fish-mark::after { content: ""; position: absolute; width: 2px; height: 2px; border-radius: 50%; background: #17373d; right: 4px; top: 4px }
 .utilities, .hud { display: flex; gap: 8px; align-items: center }
+.record { display: flex; align-items: center; gap: 6px; margin-right: 8px; color: #fff0cc; font-size: 12px; font-weight: 650; white-space: nowrap }
+.record b { color: #ffdc8f; font: 800 18px/1 Consolas, "Courier New", monospace; font-variant-numeric: tabular-nums }
 .tool { pointer-events: auto; min-height: 40px; border-radius: 9px; font-size: .875rem; font-weight: 750; padding: 0 12px }
 .tool:hover { background: #245251 }
 .icon-tool { display: grid; place-items: center; width: 35px; min-height: 34px; padding: 0; border-radius: 10px }
@@ -51,6 +53,8 @@ button, kbd { white-space: nowrap }
   position: relative; inset: auto; width: var(--arcade-width); margin: 0 auto;
   min-height: calc(var(--arcade-header) + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top);
 }
+.game:has(.menu:not([hidden])) .record { color: #60716a }
+.game:has(.menu:not([hidden])) .record b { color: #224b47 }
 .game:has(.menu:not([hidden])) .stage {
   position: relative; width: var(--arcade-width); margin: 0 auto 16px;
   aspect-ratio: 2.08; min-height: 270px;
@@ -196,6 +200,7 @@ kbd { display: inline-flex; justify-content: center; align-items: center; min-wi
 @media (max-width: 850px) {
   .game:has(.menu:not([hidden])) { --arcade-header: 66px }
   .game:has(.menu:not([hidden])) .stage { border-radius: 15px }
+  .topbar:has(#hud:not([hidden])) .record { display: none }
 }
 @media (max-width: 650px) and (orientation: portrait) {
   .game:has(.menu:not([hidden])) { --arcade-header: 61px }
@@ -220,6 +225,8 @@ kbd { display: inline-flex; justify-content: center; align-items: center; min-wi
   .icon-tool { padding: 0 }
   .icon-tool svg { width: 16px; height: 16px }
   .utilities { gap: 4px }
+  .record { gap: 3px; margin-right: 3px; font-size: 10px }
+  .record b { font-size: 14px }
   .topbar:has(#hud:not([hidden])) .ride-brand { display: none }
   .hud { position: static; transform: none; padding: 6px 7px; gap: 7px }
   .stat span { font-size: .67rem; letter-spacing: normal }
@@ -251,6 +258,9 @@ kbd { display: inline-flex; justify-content: center; align-items: center; min-wi
   html[lang="en"] .cover h1 span { display: inline }
   html[lang="en"] .cover h1 span + span { margin-inline-start: .18em }
   .controls-help { max-width: max(100px, calc(100vw - 230px)); font-size: .75rem }
+}
+@media (max-width: 380px) {
+  .record { display: grid; gap: 2px; text-align: right }
 }
 @media (max-width: 350px) {
   .brand .fish-mark { display: none }

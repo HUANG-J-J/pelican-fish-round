@@ -62,6 +62,7 @@ let throwMarks;
 let previousFrame=0,ready=false,sound=getSetting('sound','on')==='on',audioContext=null,swipe=null,lastHud='';
 let renderTier=mobileRendering?1:0,renderSamples=0,renderElapsed=0,fastWindows=0,riderShadow;
 let resultTitle='repairs',lastAnnouncement=null;
+let previewTime=0;
 
 function resize(){
   const width=canvas.clientWidth,height=canvas.clientHeight;
@@ -75,7 +76,10 @@ function resize(){
   renderer.shadowMap.enabled=mappedShadows;
   sun.castShadow=mappedShadows;
   camera.aspect=width/height;
-  camera.updateProjectionMatrix();
+  if(game.mode==='menu'){
+    const portrait=camera.aspect<.95;
+    camera.setViewOffset(width,height,-width*(portrait?.055:.22),portrait?-height*.17:0,width,height);
+  }else camera.clearViewOffset();
 }
 
 function sampleRenderInterval(elapsed){
@@ -195,6 +199,7 @@ function updateLanguage(){
   for(const node of document.querySelectorAll('[data-i18n-title]'))node.title=t(node.dataset.i18nTitle);
   byId('language').lang=language==='en'?'zh-CN':'en';
   byId('start').textContent=t(ready?'start':'loading');
+  updateBestScore();
   if(!ready)return;
   lastHud='';updateHud();
   if(game.mode==='pause'||game.mode==='over')renderResult(game.mode);
@@ -288,6 +293,8 @@ function startRound(){
   resetRound();setMode('play');updateHud();chime([440,610,795]);
 }
 function showHome(){
+  saveBest();
+  previewTime=0;
   resetRound();setMode('menu');
 }
 
@@ -330,7 +337,14 @@ function damageBike(reason){
 }
 
 function saveBest(){
-  if(game.score>game.best){game.best=game.score;setSetting('arcade-best',game.best)}
+  if(game.score<=game.best)return;
+  game.best=game.score;
+  setSetting('arcade-best',game.best);
+  updateBestScore();
+}
+
+function updateBestScore(){
+  byId('best-score').textContent=game.best.toLocaleString(language);
 }
 
 function showDeliveryReport(){
@@ -689,12 +703,13 @@ function draw(){
   }
   if(game.hurt>0)rider.root.rotation.z+=Math.sin(game.hurt*30)*game.hurt*.12;
 
-  const fov=menu?(portrait?61:53):(portrait?63:52);
+  const fov=menu?(portrait?43:35):(portrait?63:52);
   if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix()}
   if(menu){
-    const back=portrait?9.9:7.62;
-    camera.position.set(coastCenter(-back)+(portrait?-3.15:-5.65),portrait?5.75:4.73,back);
-    watch.set(coastCenter(13)+(portrait?-.28:-.65),portrait?2.75:1.69,-13);
+    const angle=1.67+Math.sin(previewTime*.48)*.61;
+    const radius=portrait?7.6:5.9;
+    camera.position.set(rider.root.position.x-Math.sin(angle)*radius,portrait?3.3:2.85,z+Math.cos(angle)*radius);
+    watch.set(rider.root.position.x,1.31,z-.08);
   }else{
     const halfFov=Math.tan(camera.fov*PI/360);
     const back=portrait?Math.max(18,7.10/(camera.aspect*halfFov)-1):13.1;
@@ -786,6 +801,7 @@ function frame(now){
   const elapsed=previousFrame?Math.max(0,(now-previousFrame)/1000):0;
   const dt=Math.min(elapsed,.12);
   previousFrame=now;game.time+=dt;
+  if(game.mode==='menu'&&!reducedMotion.matches)previewTime+=dt;
   if(game.mode==='menu'||game.mode==='play')sampleRenderInterval(elapsed);
   if(game.mode==='play'){
     // Keep collision checks small even if a rendered frame is late.
