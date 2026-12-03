@@ -428,7 +428,7 @@ function advanceStreetLook(env,scene){
   }
 }
 
-function updateStreetAtmosphere(env,camera,time,distance,mobile,tier,courseOffset,fog){
+function updateStreetAtmosphere(env,camera,time,distance,reducedDetail,tier,courseOffset,fog){
   env.sky.position.copy(camera.position);
   env.water.material.uniforms.time.value=time;
   env.water.material.uniforms.courseOffset.value=courseOffset;
@@ -448,7 +448,7 @@ function updateStreetAtmosphere(env,camera,time,distance,mobile,tier,courseOffse
     const gap=at-distance;
     const behindStart=at<0&&courseOffset===0;
     const surface=tile.kind==='surface';
-    const range=mobile&&!surface?107:164;
+    const range=reducedDetail&&!surface?107:164;
     tile.model.visible=gap>-46&&gap<range&&
       (tile.kind!=='banner'||gap>-.5)&&!(tile.kind==='arch'&&behindStart);
     if(!tile.model.visible)continue;
@@ -457,13 +457,13 @@ function updateStreetAtmosphere(env,camera,time,distance,mobile,tier,courseOffse
   for(const segment of env.looks){
     for(const tile of segment.tiles){
       const gap=tile.at+segment.offset-distance;
-      const range=mobile?(tile.kind==='horizon'?76:tile.kind==='skyline'?82:101):158;
+      const range=reducedDetail?(tile.kind==='horizon'?76:tile.kind==='skyline'?82:101):158;
       tile.model.visible=gap>-37&&gap<range;
       const detail=tile.model.userData.facadeDetail;
-      if(tile.model.visible&&mobile&&detail){
-        const nearby=gap<39-tier*6;
+      if(tile.model.visible&&detail){
+        const nearby=!reducedDetail||gap<39-tier*6;
         detail.shell.visible=nearby;
-        if(detail.sign)detail.sign.visible=gap<53;
+        if(detail.sign)detail.sign.visible=!reducedDetail||gap<53;
         detail.distant.visible=!nearby;
       }
     }

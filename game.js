@@ -28,7 +28,8 @@ const CATCH_TIME=.82;
 const SUPPLY_FISH=5;
 const coarsePointer=matchMedia('(pointer: coarse)');
 const mobileRendering=coarsePointer.matches;
-const MOBILE_PIXEL_RATIOS=[1.5,1.30,1.13,1];
+const MOBILE_PIXEL_RATIOS=[1.5,1.30,1.13,.86];
+const DESKTOP_RENDER_SCALES=[1,.90,.78,.66];
 const DELIVERY_ROUTE=[
   [16,'cat'],[28,'penguin'],[49,'otter'],[68,'seal'],[91,'fox'],[111,'raccoon'],
   [134,'cat'],[155,'penguin'],[176,'otter'],[197,'fox'],[218,'seal']
@@ -53,13 +54,19 @@ const driveButtons=[...document.querySelectorAll('[data-drive]')];
 let supplyGainMaterials;
 let throwMarks;
 let previousFrame=0,ready=false,sound=getSetting('sound','on')==='on',audioContext=null,swipe=null,lastHud='';
-let renderTier=1,renderSamples=0,renderElapsed=0,fastWindows=0,riderShadow;
+let renderTier=mobileRendering?1:0,renderSamples=0,renderElapsed=0,fastWindows=0,riderShadow;
 
 function resize(){
   const width=canvas.clientWidth,height=canvas.clientHeight;
+  const pixelRatio=devicePixelRatio||1;
   const budget=Math.max(1,Math.sqrt(735000/(Math.max(1,width)*Math.max(1,height))));
-  const ratio=mobileRendering?Math.min(MOBILE_PIXEL_RATIOS[renderTier],budget):1.5;
-  renderer.setDrawingBufferSize(width,height,Math.min(devicePixelRatio||1,ratio));
+  const ratio=mobileRendering
+    ?Math.min(pixelRatio,MOBILE_PIXEL_RATIOS[renderTier],budget)
+    :Math.min(pixelRatio,1.5)*DESKTOP_RENDER_SCALES[renderTier];
+  renderer.setDrawingBufferSize(width,height,ratio);
+  const mappedShadows=!mobileRendering&&renderTier<3;
+  renderer.shadowMap.enabled=mappedShadows;
+  sun.castShadow=mappedShadows;
   camera.aspect=width/height;
   camera.updateProjectionMatrix();
 }
@@ -68,12 +75,12 @@ function sampleRenderInterval(elapsed){
   if(!Number.isFinite(elapsed)||elapsed<=0)return;
   renderSamples++;
   renderElapsed+=Math.min(elapsed,.2);
-  if(renderSamples<55)return;
+  if(renderSamples<55&&(renderSamples<6||renderElapsed<.75))return;
   const average=renderElapsed/renderSamples;
   renderSamples=0;renderElapsed=0;
   const previous=renderTier;
   fastWindows=average<.018?fastWindows+1:0;
-  if(average>.026)renderTier=Math.min(renderTier+1,MOBILE_PIXEL_RATIOS.length-1);
+  if(average>.026)renderTier=Math.min(renderTier+(average>.065?2:1),MOBILE_PIXEL_RATIOS.length-1);
   else if(fastWindows>=3){renderTier=Math.max(0,renderTier-1);fastWindows=0}
   if(renderTier!==previous)resize();
 }
@@ -110,22 +117,22 @@ function sidewalkMark(geometry,material,width,length){
 
 function boot(){
   renderer=new T.WebGLRenderer({canvas,antialias:!mobileRendering,powerPreference:'high-performance'});
-  renderer.shadowMap.enabled=!mobileRendering;renderer.shadowMap.type=T.PCFSoftShadowMap;
+  renderer.shadowMap.type=T.PCFSoftShadowMap;
   renderer.outputColorSpace=T.SRGBColorSpace;
   scene=new T.Scene();scene.fog=new T.Fog(0xf1d4ac,42,mobileRendering?111:132);
   camera=new T.PerspectiveCamera(55,1,.08,165);
   scene.add(new T.HemisphereLight(0xdaf2ea,0xcba589,2.04));
   sun=new T.DirectionalLight(0xffe5bd,2.02);
   sun.position.set(-12,17,16);
-  sun.castShadow=!mobileRendering;sun.shadow.mapSize.set(1024,1024);
+  sun.shadow.mapSize.set(1024,1024);
   Object.assign(sun.shadow.camera,{left:-14,right:14,top:18,bottom:-18,near:.2,far:58});
   sun.shadow.camera.updateProjectionMatrix();sun.shadow.bias=-.0006;sun.shadow.normalBias=.037;
   scene.add(sun,sun.target);
   street=buildStreet(scene,mobileRendering);
   resetStreetLooks(street,scene);
   rider=makeRider();scene.add(rider.root);
-  const contact=mobileRendering?contactShadowMaterial():null;
-  if(contact)riderShadow=contactShadow(contact,1.35,2.75);
+  const contact=contactShadowMaterial();
+  riderShadow=contactShadow(contact,1.35,2.75);
   fishPrototype=fishModel();
   const ring=G('fish catch ring',()=>new T.RingGeometry(.82,1,26));
   const dimRing=new T.MeshBasicMaterial({color:0x457776,transparent:true,opacity:.64,depthWrite:false});
@@ -146,8 +153,8 @@ function boot(){
     const animal=customerModel(scene,species,1,at);
     const icon=new T.Sprite(badges.waiting);
     icon.position.set(5.33,animal.badgeHeight,-at);scene.add(icon);
-    const shadow=contact?contactShadow(contact,1.95,1.55):null;
-    if(shadow)shadow.position.set(5.33,.211,-at);
+    const shadow=contactShadow(contact,1.95,1.55);
+    shadow.position.set(5.33,.211,-at);
     const catchZ=-at+.17;
     const mark=sidewalkMark(ring,dimRing,.52,CATCH_HALF_LENGTH);
     mark.position.set(CATCH_X,SIDEWALK_Y+.012,catchZ);
@@ -631,8 +638,10 @@ function draw(){
   const menu=game.mode==='menu';
   const z=-game.distance;
   const center=coastCenter(game.distance);
+  const softShadows=!renderer.shadowMap.enabled;
   rider.root.position.set(center+game.x,.025,z);
-  if(riderShadow)riderShadow.position.set(center+game.x,.033,z);
+  riderShadow.visible=softShadows;
+  if(softShadows)riderShadow.position.set(center+game.x,.033,z);
   pose(rider,menu?game.time:game.phase,game.steer,menu,game.brake);
   rider.root.rotation.y+=coastYaw(game.distance);
   if(game.dismissal?.speed>0){
@@ -672,7 +681,8 @@ function draw(){
   if(!mobileRendering){
     sun.position.set(center-12,17,z+4);sun.target.position.set(center,0,z-12);
   }
-  updateStreetAtmosphere(street,camera,game.time,game.distance,mobileRendering,renderTier,game.courseOffset,scene.fog);
+  const reducedScenery=mobileRendering||renderTier>=2;
+  updateStreetAtmosphere(street,camera,game.time,game.distance,reducedScenery,renderTier,game.courseOffset,scene.fog);
 
   const canThrow=game.mode==='play'&&game.fish>0&&game.cooldown===0;
   const path=throwPath();
@@ -685,7 +695,7 @@ function draw(){
     const status=future?'waiting':receiver.result;
     const gap=receiver.at+offset-game.distance;
     receiver.animal.root.visible=gap>-19&&gap<(mobileRendering?69:102);
-    if(receiver.shadow)receiver.shadow.visible=receiver.animal.root.visible;
+    receiver.shadow.visible=softShadows&&receiver.animal.root.visible;
     const aimed=receiver===readyReceiver;
     const precision=aimed&&directDelivery(receiver,path);
     receiver.mark.visible=game.mode==='play'&&status==='waiting'&&gap>-MISS_GRACE&&gap<19;
@@ -712,7 +722,7 @@ function draw(){
     const animalZ=-receiver.at-offset+reachZ*.83;
     placeOnCoast(receiver.animal.root,5.33,receiver.animal.root.position.y,animalZ);
     receiver.animal.root.rotation.y=-(PI/2-.33)+coastYaw(-animalZ);
-    if(receiver.shadow)placeOnCoast(receiver.shadow,5.33,.211,animalZ);
+    if(receiver.shadow.visible)placeOnCoast(receiver.shadow,5.33,.211,animalZ);
     receiver.icon.material=status==='fed'?badges.fed:aimed?badges.ready:badges.waiting;
     receiver.icon.scale.setScalar(aimed?1.10:.76);
   }
@@ -743,8 +753,8 @@ function frame(now){
   const elapsed=previousFrame?Math.max(0,(now-previousFrame)/1000):0;
   const dt=Math.min(elapsed,.12);
   previousFrame=now;game.time+=dt;
+  if(game.mode==='menu'||game.mode==='play')sampleRenderInterval(elapsed);
   if(game.mode==='play'){
-    if(mobileRendering)sampleRenderInterval(elapsed);
     // Keep collision checks small even if a rendered frame is late.
     const slices=Math.max(1,Math.ceil(dt/.03));
     for(let i=0;i<slices&&game.mode==='play';i++)step(dt/slices);
