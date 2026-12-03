@@ -180,6 +180,9 @@ function boot(){
   supplies=SUPPLIES.map(at=>({at,model:supplyModel(scene,at),used:false}));
   resetTraffic();
   resize();window.addEventListener('resize',resize);
+  // Creating an AudioContext blocks for ~90 ms; do it while loading (it starts suspended
+  // and chime() resumes it on Start) so the first tap doesn't stall a frame.
+  try{const Audio=window.AudioContext||window.webkitAudioContext;if(Audio)audioContext=new Audio()}catch{}
   ready=true;byId('start').disabled=false;byId('start').textContent=t('start');
   requestAnimationFrame(frame);
 }

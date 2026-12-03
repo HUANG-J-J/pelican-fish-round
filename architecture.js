@@ -127,7 +127,7 @@ function makeArchitectureAtlas(){
 function buildingFinish(){
   if(architectureFinish)return architectureFinish;
   const atlas=makeArchitectureAtlas();
-  architectureFinish=new T.MeshStandardMaterial({vertexColors:true,roughness:.82,metalness:.018});
+  architectureFinish=new T.MeshLambertMaterial({vertexColors:true});
   architectureFinish.userData.surfaceAtlas=true;
   architectureFinish.onBeforeCompile=shader=>{
     shader.uniforms.architectureAtlas={value:atlas};

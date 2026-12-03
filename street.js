@@ -66,7 +66,7 @@ function paintedStone(mobile){
   const texture=new T.CanvasTexture(canvas);
   texture.colorSpace=T.SRGBColorSpace;texture.wrapS=texture.wrapT=T.RepeatWrapping;
   texture.repeat.set(2.5,6);texture.anisotropy=mobile?2:8;
-  return new T.MeshStandardMaterial({map:texture,roughness:1});
+  return new T.MeshLambertMaterial({map:texture});
 }
 
 const storefrontSigns=new Map();
@@ -79,7 +79,7 @@ function signMaterial(name){
   ctx.fillStyle='#fff0bd';ctx.font='bold 43px "Microsoft YaHei", sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
   ctx.fillText(name,128,49,205);
   const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;
-  const mat=new T.MeshStandardMaterial({map:texture,roughness:.9});storefrontSigns.set(name,mat);return mat;
+  const mat=new T.MeshLambertMaterial({map:texture});storefrontSigns.set(name,mat);return mat;
 }
 
 function flowerBox(p,x,y,z,seed){

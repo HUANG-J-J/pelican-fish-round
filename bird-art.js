@@ -3,7 +3,7 @@ const T=THREE, V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),mix=(a,b,t)=>a+(b-a)*t;
 const TAU=Math.PI*2, PI=Math.PI, matCache=new Map(),geoCache=new Map();
 const G=(key,fn)=>{if(!geoCache.has(key))geoCache.set(key,fn());return geoCache.get(key)};
-function material(color){if(!matCache.has(color))matCache.set(color,new T.MeshStandardMaterial({color,roughness:.76,metalness:.03,flatShading:true}));return matCache.get(color)}
+function material(color){if(!matCache.has(color))matCache.set(color,new T.MeshLambertMaterial({color,flatShading:true}));return matCache.get(color)}
 function group(parent){const g=new T.Group();if(parent)parent.add(g);return g}
 function mesh(parent,geo,color,x=0,y=0,z=0){const m=new T.Mesh(geo,typeof color==='object'?color:material(color));m.position.set(x,y,z);parent.add(m);return m}
 function box(p,x,y,z,w,h,d,c){const m=mesh(p,G('box',()=>new T.BoxGeometry()),c,x,y,z);m.scale.set(w,h,d);return m}
@@ -12,8 +12,8 @@ function cyl(p,x,y,z,rt,rb,h,c,n=12){return mesh(p,G([rt,rb,h,n].join('/'),()=>n
 function rod(p,a,b,r,c,r2=r,n=8){const A=V(...a),B=V(...b),delta=B.clone().sub(A);const m=cyl(p,0,0,0,r2,r,delta.length(),c,n);m.position.copy(A).lerp(B,.5);m.quaternion.setFromUnitVectors(V(0,1,0),delta.normalize());return m}
 function ring(p,x,y,z,r,tube,c,seg=28,arc=TAU){return mesh(p,G(['ring',r,tube,seg,arc].join('/'),()=>new T.TorusGeometry(r,tube,6,seg,arc)),c,x,y,z)}
 function prism(p,outline,depth,color){const s=new T.Shape();outline.forEach(([x,y],i)=>i?s.lineTo(x,y):s.moveTo(x,y));s.closePath();const m=mesh(p,new T.ExtrudeGeometry(s,{depth,bevelEnabled:false}),color);m.position.z=-depth/2;return m}
-const bakedMaterial=new T.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:.79,metalness:.025});
-const riderFinish=new T.MeshStandardMaterial({vertexColors:true,roughness:.64,metalness:.025});
+const bakedMaterial=new T.MeshLambertMaterial({vertexColors:true,flatShading:true});
+const riderFinish=new T.MeshLambertMaterial({vertexColors:true});
 function bake(src,finish=bakedMaterial){
   src.updateMatrixWorld(true);
   const origin=src.matrixWorld.clone().invert(), parts=[];
@@ -145,7 +145,7 @@ function makeRider(){
      cyl(p,side*.25,.20,.04,.048,.048,.023,0xb6ccbc,14).rotation.z=PI/2;
    }
  });
- const lampFinish=new T.MeshStandardMaterial({color:C.red,emissive:0xff3b22,emissiveIntensity:.12,roughness:.64});
+ const lampFinish=new T.MeshLambertMaterial({color:C.red,emissive:0xff3b22,emissiveIntensity:.12});
  brakeLamp=egg(chassis,0,1.04,1.01,.15,.09,.075,lampFinish);
  for(const z of [.90,-.90]){
    const front=z<0;
