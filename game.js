@@ -1,6 +1,10 @@
 const byId=id=>document.getElementById(id);
 const canvas=byId('world');
-const music=byId('music');
+const music=createMusic(()=>{
+  const Audio=window.AudioContext||window.webkitAudioContext;
+  if(!audioContext&&Audio)audioContext=new Audio();
+  return audioContext;
+});
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const DISMISSAL_SECONDS=1.8;
 const RUN_SPEED=8.75;
