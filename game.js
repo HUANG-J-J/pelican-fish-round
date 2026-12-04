@@ -1,10 +1,12 @@
 const byId=id=>document.getElementById(id);
 const canvas=byId('world');
-const music=createMusic(()=>{
+const music=createMusic(()=>audioContext??=newAudioContext());
+// 用 playback 档的大缓冲：手机上边跑 3D 边合成音乐，小缓冲容易断流噼啪响；音效晚几十毫秒听不出来
+function newAudioContext(){
   const Audio=window.AudioContext||window.webkitAudioContext;
-  if(!audioContext&&Audio)audioContext=new Audio();
-  return audioContext;
-});
+  if(!Audio)return null;
+  try{return new Audio({latencyHint:'playback'})}catch{return new Audio()}
+}
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const DISMISSAL_SECONDS=1.8;
 const RUN_SPEED=8.75;
@@ -195,7 +197,7 @@ function boot(){
   resize();window.addEventListener('resize',resize);
   // Creating an AudioContext blocks for ~90 ms; do it while loading (it starts suspended
   // and chime() resumes it on Start) so the first tap doesn't stall a frame.
-  try{const Audio=window.AudioContext||window.webkitAudioContext;if(Audio)audioContext=new Audio()}catch{}
+  try{audioContext=newAudioContext()}catch{}
   ready=true;byId('start').disabled=false;byId('start').textContent=t('start');
   requestAnimationFrame(frame);
 }
@@ -233,9 +235,8 @@ function syncMusic(){
 function chime(notes){
   if(!sound)return;
   try{
-    const Audio=window.AudioContext||window.webkitAudioContext;
-    if(!Audio)return;
-    audioContext??=new Audio();
+    audioContext??=newAudioContext();
+    if(!audioContext)return;
     if(audioContext.state==='suspended')audioContext.resume().catch(()=>{});
     notes.forEach((note,i)=>{
       const when=audioContext.currentTime+i*.064;
@@ -545,8 +546,10 @@ function throwFish(){
   placeOnCoast(fish,path.startX,THROW_HEIGHT,path.startZ);
   fish.rotation.y=Math.atan2(path.forward,THROW_ACROSS+coastSlope(-path.startZ)*path.forward);
   fish.scale.setScalar(1.18);
-  game.shots.push({mesh:fish,path,endTime:throwEnd(path),age:0,approaching:catchAtCurb(path)});
-  game.fish--;game.cooldown=.25;game.throwPose=.30;
+  const approaching=catchAtCurb(path);
+  game.shots.push({mesh:fish,path,endTime:throwEnd(path),age:0,approaching});
+  // 投鱼还没学会时，乱点扔空的鱼不扣库存，免得轮到投鱼课时手里没鱼
+  if(learned.throw||approaching)game.fish--;game.cooldown=.25;game.throwPose=.30;
   if(coach?.kind==='throw'){coach=null;syncCoachUI()}
   chime([390,510]);
   updateHud();
@@ -789,6 +792,12 @@ function draw(){
     }
     const animalZ=-receiver.at-offset+reachZ*.83;
     placeOnCoast(receiver.animal.root,5.33,receiver.animal.root.position.y,animalZ);
+    if(receiver.appearAt!=null){
+      receiver.baseScale??=receiver.animal.root.scale.x;
+      const grow=clamp((game.time-receiver.appearAt)/.45,0,1);
+      if(grow>=1||game.time<receiver.appearAt)receiver.appearAt=null;
+      receiver.animal.root.scale.setScalar(receiver.baseScale*(receiver.appearAt==null?1:1+2.2*(grow-1)**3+1.2*(grow-1)**2));
+    }
     receiver.animal.root.rotation.y=-(PI/2-.33)+coastYaw(-animalZ);
     if(receiver.shadow.visible)placeOnCoast(receiver.shadow,5.33,.211,animalZ);
     receiver.icon.material=status==='fed'?badges.fed:aimed?badges.ready:badges.waiting;
@@ -825,8 +834,16 @@ function benchCustomers(){
     if(receiver.result==='waiting'&&receiver.at<game.distance+CUSTOMER_SIGHT+2)receiver.result='off';
 }
 
+// 三课学完：前方 25m 外先前跳过的客人重新上岗（缩放冒出来），不用空骑一大段才见到第一位客人
+function reviveCustomers(){
+  for(const receiver of recipients)
+    if(receiver.result==='off'&&receiver.at>game.distance+25){receiver.result='waiting';receiver.appearAt=game.time}
+}
+
 function learn(kind){
+  const moving=!(learned.steer&&learned.up&&learned.down);
   learned[kind]=true;setSetting(COACH_KEYS[kind],'1');
+  if(moving&&learned.steer&&learned.up&&learned.down)reviveCustomers();
   if(coach?.kind===kind){coach=null;coachGap=2.5;syncCoachUI()}
 }
 

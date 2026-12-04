@@ -45,9 +45,14 @@ function musicEngine(ctx,destination){
   function oscillator(type,frequency){const o=ctx.createOscillator();o.type=type;o.frequency.value=frequency;return o}
   function chain(...nodes){for(let i=1;i<nodes.length;i++)nodes[i-1].connect(nodes[i]);
     nodes[0].onended=()=>nodes.forEach(n=>n.disconnect());return nodes[nodes.length-1]}
-  function panned(node,pan){
-    if(!ctx.createStereoPanner)return node;
-    const p=ctx.createStereoPanner();p.pan.value=pan;node.connect(p);return p;
+  // 声像用几条常驻的共享声道，不给每个音符新建 StereoPanner（手机上节点太多会爆音）
+  const buses=new Map();
+  function panned(node,pan,destination){
+    if(!ctx.createStereoPanner){node.connect(destination);return}
+    const key=pan+(destination===keys?'k':'o');
+    let bus=buses.get(key);
+    if(!bus){bus=ctx.createStereoPanner();bus.pan.value=pan;bus.connect(destination);buses.set(key,bus)}
+    node.connect(bus);
   }
   function envelope(t,peak,attack,decay,sustain,release,end){
     const g=ctx.createGain();g.gain.setValueAtTime(0,t);
@@ -58,12 +63,12 @@ function musicEngine(ctx,destination){
   }
 
   function piano(t,midi,length,velocity,pan){
-    const f=hz(midi),end=t+length,stop=end+1.2;
+    const f=hz(midi),end=t+length,stop=end+.9;
     const carrier=oscillator('sine',f),modulator=oscillator('sine',f),index=ctx.createGain();
     index.gain.setValueAtTime(f*1.5*velocity,t);index.gain.exponentialRampToValueAtTime(f*.12,t+.7);
     modulator.connect(index).connect(carrier.frequency);
     const amp=envelope(t,.05*velocity,.006,.45,.35,.22,end);
-    panned(chain(carrier,amp),pan).connect(keys);amp.connect(send);
+    panned(chain(carrier,amp),pan,keys);amp.connect(send);
     voice(carrier,t,stop);voice(modulator,t,stop);modulator.onended=()=>{modulator.disconnect();index.disconnect()};
   }
   function pad(t,midi,length){
@@ -86,7 +91,7 @@ function musicEngine(ctx,destination){
     const amp=ctx.createGain();amp.gain.setValueAtTime(0,t);amp.gain.linearRampToValueAtTime(.065*velocity,t+.004);
     amp.gain.setTargetAtTime(0,t+.004,Math.min(.42,.16+length*.12));
     bar.connect(barLevel).connect(amp);bar.onended=()=>{bar.disconnect();barLevel.disconnect()};
-    panned(chain(tone,amp),pan).connect(out);amp.connect(send);voice(tone,t,stop);voice(bar,t,stop);
+    panned(chain(tone,amp),pan,out);amp.connect(send);voice(tone,t,stop);voice(bar,t,stop);
   }
   function kick(t,velocity){
     const body=oscillator('sine',120);body.frequency.setValueAtTime(120,t);body.frequency.exponentialRampToValueAtTime(46,t+.14);
@@ -97,12 +102,12 @@ function musicEngine(ctx,destination){
     const src=ctx.createBufferSource();src.buffer=noise;src.playbackRate.value=.9+Math.random()*.2;
     const filter=ctx.createBiquadFilter();filter.type='bandpass';filter.frequency.value=frequency;filter.Q.value=.9;
     const amp=ctx.createGain();amp.gain.setValueAtTime(.028*velocity,t);amp.gain.exponentialRampToValueAtTime(.001,t+length);
-    panned(chain(src,filter,amp),.25).connect(out);src.start(t,Math.random()*.3);src.stop(t+length+.02);
+    panned(chain(src,filter,amp),.25,out);src.start(t,Math.random()*.3);src.stop(t+length+.02);
   }
   function rim(t,velocity){
     const click=oscillator('triangle',1650),amp=ctx.createGain();
     amp.gain.setValueAtTime(.022*velocity,t);amp.gain.exponentialRampToValueAtTime(.001,t+.045);
-    panned(chain(click,amp),-.3).connect(out);voice(click,t,t+.06);
+    panned(chain(click,amp),-.3,out);voice(click,t,t+.06);
   }
 
   // One improvised tune per section, seeded by its index so it is stable within the section.
