@@ -283,4 +283,8 @@ kbd { display: inline-flex; justify-content: center; align-items: center; min-wi
 .coach-bubble small { display: block; font-size: .8rem; opacity: .7; margin-top: 2px }
 @keyframes coach-bob { to { transform: translate(-50%, calc(-100% + 8px)) } }
 @keyframes coach-pop { from { transform: translate(-50%, calc(-100% - 40px)) scale(.8); opacity: 0 } }
-@media (prefers-reduced-motion: reduce) { .coach-arrow, .coach-bubble { animation: none } }
+.coach[data-hold="false"] { background: none }
+.coach[data-anchor="buttons"] .coach-arrow { display: none }
+[data-coach="true"] { border-color: #ffcb86; animation: coach-glow .7s ease-in-out infinite alternate }
+@keyframes coach-glow { from { box-shadow: 0 0 0 2px #ffcb86b3 } to { box-shadow: 0 0 0 4px #ffcb86cc, 0 0 16px 4px #ffcb8680 } }
+@media (prefers-reduced-motion: reduce) { .coach-arrow, .coach-bubble, [data-coach="true"] { animation: none } }
