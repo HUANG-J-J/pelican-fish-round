@@ -204,7 +204,9 @@ kbd { display: inline-flex; justify-content: center; align-items: center; min-wi
 }
 @media (max-width: 650px) and (orientation: portrait) {
   .game:has(.menu:not([hidden])) { --arcade-header: 61px }
-  .game:has(.menu:not([hidden])) .stage { aspect-ratio: .67; min-height: 315px }
+  .game:has(.menu:not([hidden])) .stage { aspect-ratio: auto; min-height: 315px;
+    height: calc(100vh - var(--arcade-header) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px);
+    height: calc(100dvh - var(--arcade-header) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px) }
   .arcade-brand { gap: 8px }
   .brandmark { width: 34px; height: 34px; border-radius: 10px; font-size: 35px }
   .arcade-brand strong { font-size: 17px }
@@ -271,3 +273,14 @@ kbd { display: inline-flex; justify-content: center; align-items: center; min-wi
 #misses { font-variant-numeric: tabular-nums }
 #misses[data-count="1"] { color: #ffcf7a }
 #misses[data-count="2"], #misses[data-count="3"] { color: #ff9d82 }
+
+/* 新手引导 */
+.coach { position: absolute; inset: 0; z-index: 3; pointer-events: none; background: radial-gradient(circle at var(--x) var(--y), transparent 70px, #0d222a73 150px) }
+.coach-arrow { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -100%); font-size: 30px; color: #ffcb86; text-shadow: 0 3px 0 #64462e; animation: coach-bob .6s ease-in-out infinite alternate }
+.coach-bubble { position: absolute; left: var(--bx); top: var(--y); transform: translate(-50%, calc(-100% - 40px)); margin: 0; padding: 10px 14px; border-radius: 12px;
+  background: #fff7de; color: #203a3d; text-align: center; white-space: nowrap; box-shadow: 0 4px 0 #17373d55; animation: coach-pop .25s ease-out }
+.coach-bubble strong { display: block; font-size: 1.05rem }
+.coach-bubble small { display: block; font-size: .8rem; opacity: .7; margin-top: 2px }
+@keyframes coach-bob { to { transform: translate(-50%, calc(-100% + 8px)) } }
+@keyframes coach-pop { from { transform: translate(-50%, calc(-100% - 40px)) scale(.8); opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { .coach-arrow, .coach-bubble { animation: none } }

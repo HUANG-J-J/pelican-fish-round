@@ -66,6 +66,9 @@ let throwMarks;
 let previousFrame=0,ready=false,sound=getSetting('sound','on')==='on',audioContext=null,swipe=null,lastHud='';
 let renderTier=mobileRendering?1:0,renderSamples=0,renderElapsed=0,fastWindows=0,upgradeWindows=3,sinceUpgrade=Infinity,riderShadow;
 let resultTitle='repairs',lastAnnouncement=null;
+// 新手引导：第一次送成功之前，客人走到最佳投鱼点时画面定格，提示点屏幕投鱼
+let coaching=getSetting('coached','0')!=='1',coachTarget=null;
+const coachPoint=V();
 
 function resize(){
   const width=canvas.clientWidth,height=canvas.clientHeight;
@@ -294,6 +297,7 @@ function resetRound(){
     steer:0,brake:0,phase:0,fish:8,health:3,score:0,delivered:0,
     missedOrders:[],rideBand:'',rideBandTime:0,dismissal:null,cooldown:0,hurt:0,supplyPose:0,throwPose:0,shots:[],sparks:[],nextStage:null});
   resetStreetOrders();resetTraffic();
+  coachTarget=null;
   setRideNote('');
   music.currentTime=0;
   announce();
@@ -536,6 +540,7 @@ function throwFish(){
   fish.scale.setScalar(1.18);
   game.shots.push({mesh:fish,path,endTime:throwEnd(path),age:0,approaching:catchAtCurb(path)});
   game.fish--;game.cooldown=.25;game.throwPose=.30;
+  coachTarget=null;
   chime([390,510]);
   updateHud();
 }
@@ -561,6 +566,7 @@ function updateShots(dt){
       receiver.result='fed';
       const direct=directDelivery(receiver,path);
       game.delivered++;
+      if(coaching){coaching=false;setSetting('coached','1')}
       game.score+=direct?150:50;
       receiver.reaction=CATCH_TIME;
       receiver.quality=direct?'direct':'mat';
@@ -667,6 +673,10 @@ function step(dt){
   if(game.distance>=STREET_LENGTH-150)prepareNextStreet();
   if(game.distance>=STREET_LENGTH)advanceStreet();
   updateRideNote(dt,speed);
+  if(coaching&&!coachTarget&&game.fish>0&&game.cooldown===0&&!game.shots.length){
+    const path=throwPath(),receiver=aimedCatch(path);
+    if(receiver&&Math.abs(path.curbZ-receiver.catchZ)<.4){coachTarget=receiver;announce('coachTap');chime([660,880])}
+  }
   updateHud();
 }
 
@@ -797,7 +807,21 @@ function draw(){
     supplyGain.scale.set(1.33,.73,1);
     supplyGain.material.opacity=clamp(game.supplyPose/.23,0,1);
   }
+  drawCoach();
   renderer.render(scene,camera);
+}
+
+function drawCoach(){
+  const box=byId('coach'),show=game.mode==='play'&&!!coachTarget;
+  if(box.hidden===show)box.hidden=!show;
+  if(!show)return;
+  const receiver=coachTarget,at=receiver.at;
+  coachPoint.set(5.33+coastCenter(at),receiver.animal.badgeHeight+.35,-at).project(camera);
+  const w=canvas.clientWidth,h=canvas.clientHeight;
+  const x=(coachPoint.x+1)/2*w,y=(1-coachPoint.y)/2*h;
+  box.style.setProperty('--x',`${x}px`);
+  box.style.setProperty('--y',`${y}px`);
+  box.style.setProperty('--bx',`${clamp(x,110,w-110)}px`);
 }
 
 function frame(now){
@@ -808,7 +832,7 @@ function frame(now){
   if(game.mode==='play'){
     // Keep collision checks small even if a rendered frame is late.
     const slices=Math.max(1,Math.ceil(dt/.03));
-    for(let i=0;i<slices&&game.mode==='play';i++)step(dt/slices);
+    for(let i=0;i<slices&&game.mode==='play'&&!coachTarget;i++)step(dt/slices);
   }else if(game.mode==='dismissal')stepDismissal(dt);
   draw();requestAnimationFrame(frame);
 }

@@ -58,6 +58,11 @@ const DELIVERY_COPY = {
   slowNote: ['准时宝快超时了', 'You’re falling behind schedule'],
   fastNote: ['你就是车神！', 'You’re a legend on two wheels!'],
   noFish: ['鱼用完了，骑过蓝色鱼箱补充', 'Out of fish. Ride over a blue crate to restock.'],
+  coachTap: [
+    matchMedia('(pointer: coarse)').matches ? '点一下屏幕，把鱼扔给它' : '按 E 或空格，把鱼扔给它',
+    matchMedia('(pointer: coarse)').matches ? 'Tap the screen to toss it a fish' : 'Press E or Space to toss it a fish'
+  ],
+  coachWhy: ['路边的动物在等鱼，别让它白等', 'Roadside animals are waiting for fish'],
   throwMiss: ['鱼落空了', 'The fish missed'],
   hitObstacle: ['撞到路障了', 'You hit an obstacle'],
   hitRider: ['撞到骑手了', 'You hit another rider'],
