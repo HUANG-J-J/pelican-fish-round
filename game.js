@@ -66,13 +66,14 @@ let throwMarks;
 let previousFrame=0,ready=false,sound=getSetting('sound','on')==='on',audioContext=null,swipe=null,lastHud='';
 let renderTier=mobileRendering?1:0,renderSamples=0,renderElapsed=0,fastWindows=0,upgradeWindows=3,sinceUpgrade=Infinity,riderShadow;
 let resultTitle='repairs',lastAnnouncement=null;
-// 新手引导：投鱼、换道、加速、刹车各教一次，学会后记在本地不再出现
-// 投鱼和换道会定格等玩家操作；加速、刹车只闪按钮提示，不打断骑行
-const COACH_KEYS={throw:'coached',steer:'coach-steer',up:'coach-up',down:'coach-down'};
+// 新手引导：先教换道、刹车、加速（这段路边不来客人），再在第一位客人面前定格教投鱼
+// 学会一课就记在本地不再出现。手机教滑动，电脑教按键
+const COACH_KEYS={throw:'coach2-throw',steer:'coach2-steer',up:'coach2-up',down:'coach2-down'};
 const COACH_COPY={throw:['coachTap','coachWhy'],steer:['coachSteer','coachSteerWhy'],up:['coachUp','coachUpWhy'],down:['coachDown','coachDownWhy']};
 const COACH_BUTTONS={throw:['throw-fish'],steer:['left','right'],up:['accelerate'],down:['brake']};
 const learned=Object.fromEntries(Object.entries(COACH_KEYS).map(([kind,key])=>[kind,getSetting(key,'0')==='1']));
 let coach=null,coachGap=0;
+const CUSTOMER_SIGHT=mobileRendering?69:102;
 const coachPoint=V();
 
 function resize(){
@@ -303,7 +304,7 @@ function resetRound(){
     steer:0,brake:0,phase:0,fish:8,health:3,score:0,delivered:0,
     missedOrders:[],rideBand:'',rideBandTime:0,dismissal:null,cooldown:0,hurt:0,supplyPose:0,throwPose:0,shots:[],sparks:[],nextStage:null});
   resetStreetOrders();resetTraffic();
-  coach=null;coachGap=1;syncCoachUI();
+  coach=null;coachGap=1;syncCoachUI();benchCustomers();
   setRideNote('');
   music.currentTime=0;
   announce();
@@ -668,9 +669,12 @@ function step(dt){
     }
   }
   updateShots(dt);updateSparks(dt);
+  benchCustomers();
   for(const receiver of recipients){
     if(receiver.result!=='waiting'||receiver.at>=game.distance-MISS_GRACE||fishInFlightTo(receiver))continue;
     receiver.result='missed';
+    // 投鱼还没学会时错过的客人不算漏单
+    if(!learned.throw){announce('coachMissFree');continue}
     game.missedOrders.push({street:game.stage,species:receiver.species,distance:game.courseOffset+receiver.at});
     const misses=game.missedOrders.length;
     if(misses>=MISS_LIMIT){startDismissal();return}
@@ -758,7 +762,7 @@ function draw(){
     const offset=future?STREET_LENGTH:0;
     const status=future?'waiting':receiver.result;
     const gap=receiver.at+offset-game.distance;
-    receiver.animal.root.visible=gap>-19&&gap<(mobileRendering?69:102);
+    receiver.animal.root.visible=status!=='off'&&gap>-19&&gap<CUSTOMER_SIGHT;
     receiver.shadow.visible=softShadows&&receiver.animal.root.visible;
     const aimed=receiver===readyReceiver;
     const precision=aimed&&directDelivery(receiver,path);
@@ -766,7 +770,7 @@ function draw(){
     receiver.mark.material=aimed?throwMarks.litRing:throwMarks.dimRing;
     receiver.center.visible=receiver.mark.visible;
     receiver.center.material=precision?throwMarks.goldRing:throwMarks.directRing;
-    receiver.icon.visible=gap>-13&&gap<26&&status!=='missed'&&(status!=='fed'||receiver.reaction>0);
+    receiver.icon.visible=gap>-13&&gap<26&&status!=='missed'&&status!=='off'&&(status!=='fed'||receiver.reaction>0);
     if(!receiver.animal.root.visible)continue;
     const markerZ=receiver.catchZ-offset;
     placeOnCoast(receiver.mark,CATCH_X,SIDEWALK_Y+.012,markerZ);
@@ -814,6 +818,13 @@ function draw(){
   renderer.render(scene,camera);
 }
 
+// 换道、加速、刹车还没学完时路边先不来客人：视野内的客人这一趟直接跳过，不算漏单
+function benchCustomers(){
+  if(learned.steer&&learned.up&&learned.down)return;
+  for(const receiver of recipients)
+    if(receiver.result==='waiting'&&receiver.at<game.distance+CUSTOMER_SIGHT+2)receiver.result='off';
+}
+
 function learn(kind){
   learned[kind]=true;setSetting(COACH_KEYS[kind],'1');
   if(coach?.kind===kind){coach=null;coachGap=2.5;syncCoachUI()}
@@ -852,7 +863,7 @@ function stepCoach(dt,input){
     if(coach.kind==='steer'&&input.steer)learn('steer');
     else if(coach.kind==='up'||coach.kind==='down'){
       if(input[coach.kind])coach.held+=dt;
-      if(coach.held>=.5)learn(coach.kind);
+      if(coach.held>=.3)learn(coach.kind);
     }
     return;
   }
@@ -863,10 +874,14 @@ function stepCoach(dt,input){
     if(receiver&&Math.abs(path.curbZ-receiver.catchZ)<.4)
       return startCoach('throw',true,()=>coachPoint.set(5.33+coastCenter(receiver.at),receiver.animal.badgeHeight+.35,-receiver.at));
   }
-  if(!learned.throw)return;
   if(!learned.steer)startCoach('steer',false);
-  else if(!learned.up)startCoach('up',false);
   else if(!learned.down)startCoach('down',false);
+  else if(!learned.up)startCoach('up',false);
+}
+
+// 手机上滑一下就算学会
+function coachSwipe(kind){
+  if(coach?.kind===kind)learn(kind);
 }
 
 // 定格等换道时，按下任何转向操作就放行，按住的键接着转
@@ -883,7 +898,8 @@ function syncCoachUI(){
   if(!kind)return;
   const [title,why]=COACH_COPY[kind];
   box.dataset.hold=String(coach.hold);
-  box.dataset.anchor=coach.point?'world':'buttons';
+  box.dataset.kind=kind;
+  box.dataset.anchor=coach.point?'world':coarsePointer.matches?'swipe':'buttons';
   box.querySelector('strong').textContent=t(title);
   box.querySelector('small').textContent=t(kind==='steer'&&!coach.point?'coachSteerFree':why);
 }
@@ -893,10 +909,13 @@ function drawCoach(){
   if(box.hidden===show)box.hidden=!show;
   if(!show)return;
   const w=canvas.clientWidth,h=canvas.clientHeight;
-  let x,y;
+  let x,y,by;
   if(coach.point){
     coach.point().project(camera);
     x=(coachPoint.x+1)/2*w;y=(1-coachPoint.y)/2*h;
+  }else if(box.dataset.anchor==='swipe'){
+    // 手机：鹈鹕下方的空路面上画一个手指来回滑，气泡在手指上方
+    x=w/2;y=h*.82;by=y;
   }else{
     // 按钮类提示：气泡放在方向键上方，不画箭头，靠按钮发光指示
     const stage=canvas.getBoundingClientRect(),pad=document.querySelector('.steering').getBoundingClientRect();
@@ -904,6 +923,7 @@ function drawCoach(){
   }
   box.style.setProperty('--x',`${x}px`);
   box.style.setProperty('--y',`${y}px`);
+  box.style.setProperty('--by',`${by??y}px`);
   box.style.setProperty('--bx',`${clamp(x,120,w-120)}px`);
 }
 
@@ -1009,6 +1029,7 @@ function trackGesture(event){
     else if(Math.hypot(dx,dy)>20)swipe.axis='y';
     if(swipe.axis==='x')steerBike(Math.sign(dx),.24);
     if(swipe.axis==='y')adjustThrottle(-Math.sign(dy)*.62);
+    if(swipe.axis)coachSwipe(swipe.axis==='x'?'steer':dy<0?'up':'down');
   }
   if(!swipe.axis)return;
   const displacement=swipe.axis==='x'?dx:-dy;

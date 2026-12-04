@@ -23,7 +23,7 @@ const DELIVERY_COPY = {
   accelerate: ['加速', 'Accelerate'],
   brake: ['刹车', 'Brake'],
   throwFish: ['投鱼', 'Throw fish'],
-  touch: ['点画面投鱼 · 长按控车', 'Tap to throw fish · Hold to steer or change speed'],
+  touch: ['点画面投鱼 · 滑动控车', 'Tap to throw fish · Swipe to steer or change speed'],
   sound: ['音效', 'Sound'],
   soundHint: ['音效 (M)', 'Sound (M)'],
   pause: ['暂停', 'Pause'],
@@ -62,21 +62,22 @@ const DELIVERY_COPY = {
     matchMedia('(pointer: coarse)').matches ? '点一下屏幕，把鱼扔给它' : '按 E 或空格，把鱼扔给它',
     matchMedia('(pointer: coarse)').matches ? 'Tap the screen to toss it a fish' : 'Press E or Space to toss it a fish'
   ],
+  coachMissFree: ['这单不算，下一位再试', 'This one doesn’t count. Try the next customer'],
   coachWhy: ['路边的动物在等鱼，别让它白等', 'Roadside animals are waiting for fish'],
   coachSteer: [
-    matchMedia('(pointer: coarse)').matches ? '按住 ← 或 →，换条车道' : '按住 A / D 或 ← →，换条车道',
-    matchMedia('(pointer: coarse)').matches ? 'Hold ← or → to change lanes' : 'Hold A / D or ← → to change lanes'
+    matchMedia('(pointer: coarse)').matches ? '左右滑动屏幕，换条车道' : '按住 A / D 或 ← →，换条车道',
+    matchMedia('(pointer: coarse)').matches ? 'Swipe left or right to change lanes' : 'Hold A / D or ← → to change lanes'
   ],
   coachSteerWhy: ['前面挡路了，撞上会扣车况', 'Something’s in your lane. Hitting it damages the bike'],
   coachSteerFree: ['路上有路障和骑手，换道躲开', 'Dodge obstacles and riders by changing lanes'],
   coachUp: [
-    matchMedia('(pointer: coarse)').matches ? '按住 ↑ 加速' : '按住 W 或 ↑ 加速',
-    matchMedia('(pointer: coarse)').matches ? 'Hold ↑ to speed up' : 'Hold W or ↑ to speed up'
+    matchMedia('(pointer: coarse)').matches ? '往上滑，加速' : '按住 W 或 ↑ 加速',
+    matchMedia('(pointer: coarse)').matches ? 'Swipe up to speed up' : 'Hold W or ↑ to speed up'
   ],
   coachUpWhy: ['骑太慢会超时', 'Ride too slowly and you’ll fall behind'],
   coachDown: [
-    matchMedia('(pointer: coarse)').matches ? '按住 ↓ 刹车' : '按住 S 或 ↓ 刹车',
-    matchMedia('(pointer: coarse)').matches ? 'Hold ↓ to brake' : 'Hold S or ↓ to brake'
+    matchMedia('(pointer: coarse)').matches ? '往下滑，刹车' : '按住 S 或 ↓ 刹车',
+    matchMedia('(pointer: coarse)').matches ? 'Swipe down to brake' : 'Hold S or ↓ to brake'
   ],
   coachDownWhy: ['减速好瞄准客人，也能让开前车', 'Slow down to aim, or let riders ahead pull away'],
   throwMiss: ['鱼落空了', 'The fish missed'],

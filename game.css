@@ -192,8 +192,8 @@ kbd { display: inline-flex; justify-content: center; align-items: center; min-wi
 #missed-orders small { flex: none; color: #5e5542; font-size: .78rem; font-variant-numeric: tabular-nums }
 .dialog-actions { margin-top: 20px; display: flex; justify-content: center; gap: 9px; flex-wrap: wrap }
 @media (pointer: coarse) {
-  .intro-keys, .controls .throw kbd { display: none }
-  .controls { left: max(14px, env(safe-area-inset-left)); right: max(14px, env(safe-area-inset-right)); width: auto; transform: none; justify-content: space-between }
+  .intro-keys, .controls .throw kbd, .steering { display: none }
+  .controls { left: max(14px, env(safe-area-inset-left)); right: max(14px, env(safe-area-inset-right)); width: auto; transform: none; justify-content: flex-end }
   .steering { grid-template-columns: repeat(3, 44px); grid-template-areas: ". accelerate ." "left brake right" }
   .intro-touch { display: block }
 }
@@ -277,14 +277,23 @@ kbd { display: inline-flex; justify-content: center; align-items: center; min-wi
 /* 新手引导 */
 .coach { position: absolute; inset: 0; z-index: 3; pointer-events: none; background: radial-gradient(circle at var(--x) var(--y), transparent 70px, #0d222a73 150px) }
 .coach-arrow { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -100%); font-size: 30px; color: #ffcb86; text-shadow: 0 3px 0 #64462e; animation: coach-bob .6s ease-in-out infinite alternate }
-.coach-bubble { position: absolute; left: var(--bx); top: var(--y); transform: translate(-50%, calc(-100% - 40px)); margin: 0; padding: 10px 14px; border-radius: 12px;
+.coach-bubble { position: absolute; left: var(--bx); top: var(--by); transform: translate(-50%, calc(-100% - 40px)); margin: 0; padding: 10px 14px; border-radius: 12px;
   background: #fff7de; color: #203a3d; text-align: center; white-space: nowrap; box-shadow: 0 4px 0 #17373d55; animation: coach-pop .25s ease-out }
 .coach-bubble strong { display: block; font-size: 1.05rem }
 .coach-bubble small { display: block; font-size: .8rem; opacity: .7; margin-top: 2px }
 @keyframes coach-bob { to { transform: translate(-50%, calc(-100% + 8px)) } }
 @keyframes coach-pop { from { transform: translate(-50%, calc(-100% - 40px)) scale(.8); opacity: 0 } }
 .coach[data-hold="false"] { background: none }
-.coach[data-anchor="buttons"] .coach-arrow { display: none }
+.coach[data-anchor="buttons"] .coach-arrow, .coach[data-anchor="swipe"] .coach-arrow { display: none }
+.coach-finger { display: none; position: absolute; left: var(--x); top: var(--y); width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
+  background: #fff7dee6; box-shadow: 0 0 0 7px #fff7de4d, 0 3px 0 #17373d55 }
+.coach[data-anchor="swipe"] .coach-finger { display: block }
+.coach[data-kind="steer"] .coach-finger { animation: swipe-x 1.2s ease-in-out infinite }
+.coach[data-kind="up"] .coach-finger { animation: swipe-up .9s ease-in infinite }
+.coach[data-kind="down"] .coach-finger { animation: swipe-down .9s ease-in infinite }
+@keyframes swipe-x { 0%, 100% { transform: translateX(-70px) } 50% { transform: translateX(70px) } }
+@keyframes swipe-up { 0% { transform: translateY(70px); opacity: 0 } 25%, 75% { opacity: 1 } 100% { transform: translateY(-20px); opacity: 0 } }
+@keyframes swipe-down { 0% { transform: translateY(-20px); opacity: 0 } 25%, 75% { opacity: 1 } 100% { transform: translateY(70px); opacity: 0 } }
 [data-coach="true"] { border-color: #ffcb86; animation: coach-glow .7s ease-in-out infinite alternate }
 @keyframes coach-glow { from { box-shadow: 0 0 0 2px #ffcb86b3 } to { box-shadow: 0 0 0 4px #ffcb86cc, 0 0 16px 4px #ffcb8680 } }
-@media (prefers-reduced-motion: reduce) { .coach-arrow, .coach-bubble, [data-coach="true"] { animation: none } }
+@media (prefers-reduced-motion: reduce) { .coach-arrow, .coach-bubble, .coach-finger, [data-coach="true"] { animation: none } }
